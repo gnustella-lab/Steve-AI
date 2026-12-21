@@ -1,18 +1,14 @@
 package com.steve.ai.client;
 
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientChatReceivedEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.network.chat.Component;
 
-/** Handles client-side key presses and GUI animation. */
-@Mod.EventBusSubscriber(modid = "steve", bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
-public class ClientEventHandler {
+/** Loader-neutral client event logic; Forge/NeoForge listeners delegate here. */
+public final class ClientEventHandler {
+    private ClientEventHandler() {
+    }
 
-    @SubscribeEvent
-    public static void onChatMessage(ClientChatReceivedEvent event) {
-        String message = event.getMessage().getString();
+    public static void onChatMessage(Component chatMessage) {
+        String message = chatMessage.getString();
         int nameEnd = message.indexOf("> ");
         if (!message.startsWith("<") || nameEnd <= 1) {
             return;
@@ -24,8 +20,7 @@ public class ClientEventHandler {
         }
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent.Post event) {
+    public static void onClientTickPost() {
         SteveGUI.tick();
 
         while (KeyBindings.TOGGLE_GUI != null && KeyBindings.TOGGLE_GUI.consumeClick()) {

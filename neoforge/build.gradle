@@ -1,0 +1,156 @@
+// NeoForge build of Steve AI. Compiles the loader-neutral tree in ../src/main together with
+// the NeoForge entry point in neoforge/src/main and produces steve-ai-mod-neoforge-<version>.jar.
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+
+version = rootProject.version
+group = rootProject.group
+
+base {
+    archivesName = 'steve-ai-mod-neoforge'
+}
+
+// Minecraft 26.1+ ships and requires Java 25.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+def neoVersion = project.property('neo_version').toString()
+
+sourceSets.main {
+    java { srcDir rootProject.file('src/main/java') }
+    resources {
+        srcDir rootProject.file('src/main/resources')
+        srcDir rootProject.file('src/generated/resources')
+    }
+}
+
+neoForge {
+    enable {
+        version = neoVersion
+        // Skips decompiling/recompiling Minecraft (no Minecraft sources in the IDE, much less RAM).
+        disableRecompilation = project.hasProperty('neoDisableRecompilation')
+    }
+
+    runs {
+        configureEach {
+            gameDirectory = project.file('run')
+            systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
+        }
+
+        client {
+            client()
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            jvmArgument '-Xmx1280M'
+            jvmArgument '-Xms512M'
+        }
+
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file('run-gametest')
+        }
+    }
+
+    mods {
+        steve {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+def jarJarLibraries = [
+    'io.github.resilience4j:resilience4j-core'        : ['2.1.0', '[2.1.0,2.2.0)'],
+    'io.github.resilience4j:resilience4j-circuitbreaker': ['2.1.0', '[2.1.0,2.2.0)'],
+    'io.github.resilience4j:resilience4j-retry'       : ['2.1.0', '[2.1.0,2.2.0)'],
+    'io.github.resilience4j:resilience4j-ratelimiter' : ['2.1.0', '[2.1.0,2.2.0)'],
+    'io.github.resilience4j:resilience4j-bulkhead'    : ['2.1.0', '[2.1.0,2.2.0)'],
+    'com.github.ben-manes.caffeine:caffeine'          : ['3.1.8', '[3.1.8,3.2.0)'],
+]
+
+dependencies {
+    // Jar-in-Jar: external runtime libraries travel inside the installable mod jar.
+    jarJarLibraries.each { module, versions ->
+        jarJar(implementation(module)) {
+            version {
+                strictly versions[1]
+                prefer versions[0]
+            }
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    def props = [mod_version: project.version, neo_version: neoVersion]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand props
+    }
+    // The Forge metadata lives in ../src/forge and is never part of this jar.
+    exclude 'META-INF/mods.toml'
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes([
+            'Specification-Title': 'Steve AI Mod',
+            'Specification-Vendor': 'Steve AI',
+            'Specification-Version': '1',
+            'Implementation-Title': 'steve-neoforge',
+            'Implementation-Version': project.version,
+            'Implementation-Vendor': 'Steve AI'
+        ])
+    }
+}
+
+tasks.register('verifyReleaseJar') {
+    group = 'verification'
+    description = 'Verifies that the NeoForge JAR contains its metadata and all runtime libraries.'
+    dependsOn 'jar'
+
+    def releaseJarProvider = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    def requiredRuntimeJars = jarJarLibraries.collect { module, versions ->
+        "META-INF/jarjar/${module.split(':')[1]}-${versions[0]}.jar".toString()
+    }
+
+    doLast {
+        def releaseJar = releaseJarProvider.get().asFile
+        def entries = [] as Set
+        def zip = new java.util.zip.ZipFile(releaseJar)
+        try {
+            zip.entries().each { entries.add(it.name) }
+        } finally {
+            zip.close()
+        }
+
+        def requiredEntries = requiredRuntimeJars + [
+            'META-INF/jarjar/metadata.json',
+            'META-INF/neoforge.mods.toml',
+            'com/steve/ai/neoforge/SteveNeoForgeMod.class'
+        ]
+        def missingEntries = requiredEntries.findAll { !entries.contains(it) }
+        def forgeEntries = entries.findAll { it == 'META-INF/mods.toml' || it.startsWith('com/steve/ai/forge/') }
+        if (!missingEntries.isEmpty() || !forgeEntries.isEmpty()) {
+            def foundEntries = entries.findAll { it.startsWith('META-INF/jarjar/') }
+            throw new GradleException(
+                "NeoForge JAR ${releaseJar} is invalid. Missing: ${missingEntries.join(', ')}; " +
+                    "unexpected Forge entries: ${forgeEntries.join(', ')}; jarjar: ${foundEntries.join(', ')}"
+            )
+        }
+    }
+}
+
+tasks.named('check').configure {
+    dependsOn 'verifyReleaseJar'
+}

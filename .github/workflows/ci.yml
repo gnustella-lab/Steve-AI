@@ -3,16 +3,20 @@ name: CI Build and Test
 on:
   push:
     branches:
-      - main
+      - '**'
   pull_request:
     branches:
       - main
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build and Test
+    name: Build and Test (Forge + NeoForge)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -29,13 +33,32 @@ jobs:
         with:
           gradle-version: '9.7.1'
 
-      - name: Run tests and build
+      - name: Run tests and build both loaders
         shell: bash
         run: |
           set -euo pipefail
+          # Root project = Forge, :neoforge = NeoForge; both compile the shared src/main tree.
           ./gradlew clean test build --stacktrace
 
-      - name: Verify local autonomy without LLM access
+      - name: Upload Forge mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: steve-ai-mod-forge-${{ github.sha }}
+          path: |
+            build/libs/*.jar
+            !build/libs/*-slim.jar
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload NeoForge mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: steve-ai-mod-neoforge-${{ github.sha }}
+          path: neoforge/build/libs/steve-ai-mod-neoforge-*.jar
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Verify local autonomy without LLM access (Forge)
         shell: bash
         run: |
           set -euo pipefail
@@ -47,11 +70,28 @@ jobs:
           localPlanning = true
           maxLlmCallsPerGoal = 0
           CONFIG
-          ./gradlew runGameTestServer -PgameTestNamespaces=steve_local --stacktrace | tee local-gametest.log
+          # ':' prefix keeps this on the Forge project only.
+          ./gradlew :runGameTestServer -PgameTestNamespaces=steve_local --stacktrace | tee local-gametest.log
           # Minecraft 26.3 moved GameTests to dynamic registries; verify the dedicated
           # server booted, ran its test batch and initialized the mod's core runtime.
           grep -F "GAME TESTS COMPLETE" local-gametest.log
           grep -F "Plugin loading complete: 1 plugins loaded" local-gametest.log
+
+      - name: Verify local autonomy without LLM access (NeoForge)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p neoforge/run-gametest/config
+          cat > neoforge/run-gametest/config/steve-common.toml <<'CONFIG'
+          [autonomy]
+          enabled = true
+          mode = "GOAL_DRIVEN"
+          localPlanning = true
+          maxLlmCallsPerGoal = 0
+          CONFIG
+          ./gradlew :neoforge:runGameTestServer --stacktrace | tee neoforge-gametest.log
+          grep -F "GAME TESTS COMPLETE" neoforge-gametest.log
+          grep -F "Plugin loading complete: 1 plugins loaded" neoforge-gametest.log
 
       - name: Upload verification reports
         if: always()
@@ -61,4 +101,6 @@ jobs:
           path: |
             build/reports/tests/
             local-gametest.log
+            neoforge-gametest.log
             run-gametest/logs/
+            neoforge/run-gametest/logs/

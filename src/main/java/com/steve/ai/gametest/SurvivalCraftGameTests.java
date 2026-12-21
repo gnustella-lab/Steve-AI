@@ -6,18 +6,14 @@ import com.steve.ai.action.actions.BuildStructureAction;
 import com.steve.ai.autonomy.GoalStatus;
 import com.steve.ai.entity.SteveEntity;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 import java.util.Map;
 import java.util.UUID;
 
-@GameTestNamespace("steve_craft")
-@GameTestDontPrefix
+@SteveGameTestNamespace("steve_craft")
 public final class SurvivalCraftGameTests {
     private static SteveEntity spawn(GameTestHelper helper) {
         SteveEntity steve = new SteveEntity(SteveMod.STEVE_ENTITY.get(), helper.getLevel());
@@ -30,7 +26,7 @@ public final class SurvivalCraftGameTests {
         return steve;
     }
 
-    @GameTest(structure = "steve_craft:empty", maxTicks = 240)
+    @SteveGameTest(structure = "steve_craft:empty", maxTicks = 240)
     public static void pickaxeFromThreeLogsIncludesTable(GameTestHelper helper) {
         SteveEntity steve = spawn(helper);
         steve.getSteveInventory().insert(new ItemStack(Items.OAK_LOG, 3));
@@ -45,7 +41,7 @@ public final class SurvivalCraftGameTests {
         });
     }
 
-    @GameTest(structure = "steve_craft:empty", maxTicks = 80)
+    @SteveGameTest(structure = "steve_craft:empty", maxTicks = 80)
     public static void missingHousePlanksRequestCrafting(GameTestHelper helper) {
         SteveEntity steve = spawn(helper);
         helper.setBlock(new BlockPos(3, 0, 3), Blocks.STONE);

@@ -47,7 +47,15 @@ minecraft {
     }
 }
 
-sourceSets.main.resources { srcDir 'src/generated/resources' }
+// src/main holds the loader-neutral mod; src/forge holds the Forge entry point and mods.toml.
+// The NeoForge build (neoforge/) compiles the same src/main tree with its own entry point.
+sourceSets.main {
+    java { srcDir 'src/forge/java' }
+    resources {
+        srcDir 'src/forge/resources'
+        srcDir 'src/generated/resources'
+    }
+}
 
 repositories {
     minecraft.mavenizer(it)

@@ -24,12 +24,12 @@ The agents aren't following predefined scripts. They're operating off natural la
 ## Quick Start
 
 **You need:**
-- Minecraft 26.3 (Wilderness Bound) with Forge 66.1.9
+- Minecraft 26.3 (Wilderness Bound) with Forge 66.1.9 or NeoForge 26.3.0.119
 - Java 25
 - An OpenAI API key (or Groq/Gemini if you prefer)
 
 **Installation:**
-1. Download the JAR from releases
+1. Download the JAR for your loader from releases (`steve-ai-mod-<version>.jar` for Forge, `steve-ai-mod-neoforge-<version>.jar` for NeoForge)
 2. Put it in your `mods` folder
 3. Launch Minecraft
 4. Copy `config/steve-common.toml.example` to `config/steve-common.toml`
@@ -158,7 +158,7 @@ Context windows use bounded recent episodes, top relevant world facts, current p
 ### Integration with Minecraft
 
 **Entity Registration**
-Steves are custom EntityType registered via Forge's deferred registry system. They extend PathfinderMob for vanilla pathfinding integration and implement custom goals for AI behavior.
+Steves are custom EntityType registered via the loader's deferred registry system (Forge or NeoForge). They extend PathfinderMob for vanilla pathfinding integration and implement custom goals for AI behavior.
 
 **Event Hooks**
 - ServerStarting: Initialize collaborative build manager
@@ -178,14 +178,31 @@ cd Steve-AI
 JAVA_HOME=/path/to/jdk25 ./gradlew build
 ```
 
-Install `build/libs/steve-ai-mod-<version>.jar`, which includes all required runtime libraries. The
-`-slim.jar` artifact is only for development and will not load by itself in Minecraft. To test in development:
+`build` produces both loader jars, each including all required runtime libraries:
+
+- Forge: `build/libs/steve-ai-mod-<version>.jar`. The `-slim.jar` artifact is only for development and
+  will not load by itself in Minecraft.
+- NeoForge: `neoforge/build/libs/steve-ai-mod-neoforge-<version>.jar`.
+
+Build a single loader with `./gradlew :build` (Forge) or `./gradlew :neoforge:build` (NeoForge). On
+low-memory machines add `-PneoDisableRecompilation` to skip decompiling Minecraft for the NeoForge
+build. To test in development:
 
 ```bash
-JAVA_HOME=/path/to/jdk17 gradle runClient
+JAVA_HOME=/path/to/jdk25 ./gradlew :runClient          # Forge
+JAVA_HOME=/path/to/jdk25 ./gradlew :neoforge:runClient # NeoForge
 ```
 
 **Project Structure:**
+
+The mod code is loader-neutral and shared by both loaders. Only the entry points differ:
+
+```
+src/main/            # Shared code and resources (no Forge/NeoForge imports)
+src/forge/           # Forge entry point (com.steve.ai.forge) and META-INF/mods.toml
+neoforge/            # NeoForge Gradle project: entry point (com.steve.ai.neoforge) and neoforge.mods.toml
+```
+
 ```
 src/main/java/com/steve/ai/
 ├── entity/          # Steve entity, spawning, lifecycle
@@ -379,7 +396,10 @@ with zero LLM budget and the `steve_local` namespace. To repeat that server suit
 put the offline configuration above in `run-gametest/config/steve-common.toml` and run:
 
 ```bash
-./gradlew runGameTestServer -PgameTestNamespaces=steve_local
+./gradlew :runGameTestServer -PgameTestNamespaces=steve_local
 ```
+
+For NeoForge, put the same configuration in `neoforge/run-gametest/config/steve-common.toml` and run
+`./gradlew :neoforge:runGameTestServer`.
 
 The default `steve` GameTest namespace retains the existing general server suite.

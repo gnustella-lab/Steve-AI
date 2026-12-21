@@ -6,17 +6,13 @@ import com.steve.ai.action.Task;
 import com.steve.ai.action.actions.GatherResourceAction;
 import com.steve.ai.entity.SteveEntity;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 import java.util.Map;
 
-@GameTestNamespace("steve_search")
-@GameTestDontPrefix
+@SteveGameTestNamespace("steve_search")
 public final class MiningSearchGameTests {
-    @GameTest(structure = "steve_search:empty", maxTicks = 20)
+    @SteveGameTest(structure = "steve_search:empty", maxTicks = 20)
     public static void targetOutsideLocalRadiusIsNotChased(GameTestHelper helper) {
         SteveEntity steve = new SteveEntity(SteveMod.STEVE_ENTITY.get(), helper.getLevel());
         BlockPos origin = helper.absolutePos(new BlockPos(1, 2, 1));
@@ -35,7 +31,7 @@ public final class MiningSearchGameTests {
         helper.succeed();
     }
 
-    @GameTest(structure = "steve_search:empty", maxTicks = 20)
+    @SteveGameTest(structure = "steve_search:empty", maxTicks = 20)
     public static void absentResourceStopsWithoutExcavating(GameTestHelper helper) {
         SteveEntity steve = new SteveEntity(SteveMod.STEVE_ENTITY.get(), helper.getLevel());
         BlockPos origin = helper.absolutePos(new BlockPos(1, 2, 1));

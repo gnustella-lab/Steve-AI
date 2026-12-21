@@ -15,6 +15,6 @@ Scope: Wire the hardened domain/runtime/protocol into the real entity tick, pers
   EVIDENCE: pending
 
 - [ ] G5: Forge GameTests prove prerequisite acquisition, protected replanning, restart, stop, malformed output, and verified completion without another user command.
-  CHECK: ./gradlew runGameTestServer --stacktrace
+  CHECK: ./gradlew :runGameTestServer --stacktrace
   EXPECT: All /[0-9]+/ required tests passed
   EVIDENCE: pending

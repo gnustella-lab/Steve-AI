@@ -4,17 +4,13 @@ import com.steve.ai.SteveMod;
 import com.steve.ai.autonomy.GoalStatus;
 import com.steve.ai.entity.SteveEntity;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("steve_compound")
-@GameTestDontPrefix
+@SteveGameTestNamespace("steve_compound")
 public final class CompoundLocalGameTests {
-    @GameTest(structure = "steve_compound:empty", maxTicks = 400)
+    @SteveGameTest(structure = "steve_compound:empty", maxTicks = 400)
     public static void craftsInOrderAndRecountsSecondTarget(GameTestHelper helper) {
         SteveEntity steve = new SteveEntity(SteveMod.STEVE_ENTITY.get(), helper.getLevel());
         steve.setSteveName("Compound");

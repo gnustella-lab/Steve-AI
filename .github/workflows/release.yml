@@ -52,8 +52,20 @@ jobs:
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             tag_name="${{ inputs.tag_name }}"
           fi
-          ./gradlew runGameTestServer --stacktrace -Pmod_version="${tag_name#v}" | tee gametest.log
+          ./gradlew :runGameTestServer --stacktrace -Pmod_version="${tag_name#v}" | tee gametest.log
           grep -E "All [1-9][0-9]* required tests passed" gametest.log
+
+      - name: Verify NeoForge dedicated server runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_name="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            tag_name="${{ inputs.tag_name }}"
+          fi
+          ./gradlew :neoforge:runGameTestServer --stacktrace -Pmod_version="${tag_name#v}" | tee neoforge-gametest.log
+          grep -F "GAME TESTS COMPLETE" neoforge-gametest.log
+          grep -F "Plugin loading complete: 1 plugins loaded" neoforge-gametest.log
 
       - name: Resolve release metadata
         id: release_metadata
@@ -71,12 +83,22 @@ jobs:
             exit 1
           fi
 
+          neo_jar_path="neoforge/build/libs/steve-ai-mod-neoforge-${tag_name#v}.jar"
+          if [ ! -f "${neo_jar_path}" ]; then
+            echo "NeoForge JAR was not produced at ${neo_jar_path}" >&2
+            exit 1
+          fi
+
           sha256sum "${jar_path}" > "${jar_path}.sha256"
+          sha256sum "${neo_jar_path}" > "${neo_jar_path}.sha256"
 
           echo "tag_name=${tag_name}" >> "${GITHUB_OUTPUT}"
           echo "jar_path=${jar_path}" >> "${GITHUB_OUTPUT}"
           echo "checksum_path=${jar_path}.sha256" >> "${GITHUB_OUTPUT}"
           echo "jar_name=$(basename "${jar_path}")" >> "${GITHUB_OUTPUT}"
+          echo "neo_jar_path=${neo_jar_path}" >> "${GITHUB_OUTPUT}"
+          echo "neo_checksum_path=${neo_jar_path}.sha256" >> "${GITHUB_OUTPUT}"
+          echo "neo_jar_name=$(basename "${neo_jar_path}")" >> "${GITHUB_OUTPUT}"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -101,9 +123,12 @@ jobs:
             - Jar-in-Jar verification confirmed the installable artifact and all required bundled libraries.
 
             Installation
-            - Install `${{ steps.release_metadata.outputs.jar_name }}` in your `mods` folder.
+            - Forge: install `${{ steps.release_metadata.outputs.jar_name }}` in your `mods` folder.
+            - NeoForge: install `${{ steps.release_metadata.outputs.neo_jar_name }}` in your `mods` folder.
             - Do not use the `-slim.jar` artifact; it cannot run by itself.
             - Verify the download with the accompanying `.sha256` file.
           files: |
             ${{ steps.release_metadata.outputs.jar_path }}
             ${{ steps.release_metadata.outputs.checksum_path }}
+            ${{ steps.release_metadata.outputs.neo_jar_path }}
+            ${{ steps.release_metadata.outputs.neo_checksum_path }}

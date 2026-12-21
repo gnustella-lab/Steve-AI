@@ -8,9 +8,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
-import net.minecraftforge.client.gui.overlay.ForgeLayeredDraw;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -138,15 +135,11 @@ public class SteveGUI {
         addMessage("System", text, SYSTEM_BUBBLE_COLOR, false);
     }
 
-        /** Registers the panel as a Forge HUD layer (26.3 overlay API). */
-    public static void registerOverlay() {
-        AddGuiOverlayLayersEvent.BUS.addListener(event -> event.getLayeredDraw().addAbove(
-            Identifier.fromNamespaceAndPath(SteveMod.MODID, "steve_panel"),
-            ForgeLayeredDraw.HOTBAR_AND_DECOS,
-            (graphics, delta) -> renderOverlay(graphics)));
-    }
+    /** HUD layer id; the loader registers {@link #renderOverlay} above the hotbar. */
+    public static final Identifier OVERLAY_ID = Identifier.fromNamespaceAndPath(SteveMod.MODID, "steve_panel");
 
-    private static void renderOverlay(GuiGraphicsExtractor graphics) {        Minecraft mc = Minecraft.getInstance();
+    public static void renderOverlay(GuiGraphicsExtractor graphics) {
+        Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
         if (isOpen && slideOffset > 0) {

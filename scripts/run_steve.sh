@@ -29,11 +29,11 @@ echo ""
 
 # Run Minecraft with the committed Gradle 9.7.1 wrapper (fallback for source-only checkouts).
 if [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
-    ./gradlew runClient --no-daemon
+    ./gradlew :runClient --no-daemon
 else
     echo "gradle-wrapper.jar is missing; using the local Gradle installation instead."
     echo "Regenerate the wrapper with 'gradle wrapper --gradle-version 9.7.1' if needed."
-    gradle runClient --no-daemon
+    gradle :runClient --no-daemon
 fi
 
 echo ""

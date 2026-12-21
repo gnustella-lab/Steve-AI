@@ -8,7 +8,7 @@ Scope: Integrate all leaves into the entity tick, persistence, commands, status,
   EVIDENCE: pending
 
 - [ ] G2: Forge reports every required test passed on the final source snapshot.
-  CHECK: ./gradlew runGameTestServer --stacktrace
+  CHECK: ./gradlew :runGameTestServer --stacktrace
   EXPECT: All /[0-9]+/ required tests passed
   EVIDENCE: pending
 

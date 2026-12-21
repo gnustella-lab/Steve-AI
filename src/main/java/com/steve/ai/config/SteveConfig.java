@@ -1,6 +1,6 @@
 package com.steve.ai.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import java.util.function.Supplier;
 
 /**
  * Centralized configuration for Steve AI.
@@ -16,58 +16,70 @@ import net.minecraftforge.common.ForgeConfigSpec;
  *   <li>{@code STEVE_GEMINI_API_KEY} → gemini.apiKey</li>
  * </ul>
  *
+ * <p>The schema is loader-neutral: the Forge and NeoForge entry points call
+ * {@link #define(ConfigSpecBuilder)} with an adapter around their native spec builder
+ * before registering the resulting spec.</p>
+ *
  * @since 1.0.0
  */
 public class SteveConfig {
-    public static final ForgeConfigSpec SPEC;
-
     // ── Provider selection ──────────────────────────────────────────
-    public static final ForgeConfigSpec.ConfigValue<String> AI_PROVIDER;
+    public static Supplier<String> AI_PROVIDER;
 
     // ── OpenAI ──────────────────────────────────────────────────────
-    public static final ForgeConfigSpec.ConfigValue<String> OPENAI_API_KEY;
-    public static final ForgeConfigSpec.ConfigValue<String> OPENAI_MODEL;
+    public static Supplier<String> OPENAI_API_KEY;
+    public static Supplier<String> OPENAI_MODEL;
 
     // ── Groq ────────────────────────────────────────────────────────
-    public static final ForgeConfigSpec.ConfigValue<String> GROQ_API_KEY;
-    public static final ForgeConfigSpec.ConfigValue<String> GROQ_MODEL;
+    public static Supplier<String> GROQ_API_KEY;
+    public static Supplier<String> GROQ_MODEL;
 
     // ── Gemini ──────────────────────────────────────────────────────
-    public static final ForgeConfigSpec.ConfigValue<String> GEMINI_API_KEY;
-    public static final ForgeConfigSpec.ConfigValue<String> GEMINI_MODEL;
+    public static Supplier<String> GEMINI_API_KEY;
+    public static Supplier<String> GEMINI_MODEL;
 
     // ── Shared parameters ───────────────────────────────────────────
-    public static final ForgeConfigSpec.IntValue MAX_TOKENS;
-    public static final ForgeConfigSpec.DoubleValue TEMPERATURE;
+    public static Supplier<Integer> MAX_TOKENS;
+    public static Supplier<Double> TEMPERATURE;
 
     // ── Behavior ────────────────────────────────────────────────────
-    public static final ForgeConfigSpec.IntValue ACTION_TICK_DELAY;
-    public static final ForgeConfigSpec.BooleanValue ENABLE_CHAT_RESPONSES;
-    public static final ForgeConfigSpec.ConfigValue<String> CHAT_FEEDBACK_SCOPE;
-    public static final ForgeConfigSpec.IntValue MAX_ACTIVE_STEVES;
-    public static final ForgeConfigSpec.IntValue INVENTORY_SLOTS;
-    public static final ForgeConfigSpec.BooleanValue SURVIVAL_CONSTRUCTION;
-    public static final ForgeConfigSpec.BooleanValue CREATIVE_CONSTRUCTION;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_TELEPORT;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_FLIGHT;
+    public static Supplier<Integer> ACTION_TICK_DELAY;
+    public static Supplier<Boolean> ENABLE_CHAT_RESPONSES;
+    public static Supplier<String> CHAT_FEEDBACK_SCOPE;
+    public static Supplier<Integer> MAX_ACTIVE_STEVES;
+    public static Supplier<Integer> INVENTORY_SLOTS;
+    public static Supplier<Boolean> SURVIVAL_CONSTRUCTION;
+    public static Supplier<Boolean> CREATIVE_CONSTRUCTION;
+    public static Supplier<Boolean> ALLOW_TELEPORT;
+    public static Supplier<Boolean> ALLOW_FLIGHT;
 
     // ── Autonomous executive ────────────────────────────────────────
-    public static final ForgeConfigSpec.BooleanValue AUTONOMY_ENABLED;
-    public static final ForgeConfigSpec.BooleanValue AUTONOMY_LOCAL_PLANNING;
-    public static final ForgeConfigSpec.ConfigValue<String> AUTONOMY_MODE;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_THINK_COOLDOWN_TICKS;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_MAX_PLAN_HORIZON;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_MAX_REPLANS_PER_GOAL;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_MAX_RETRIES_PER_STEP;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_MAX_LLM_CALLS_PER_GOAL;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_MAX_CONSECUTIVE_FAILURES;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_MAX_REPEATED_FAILURE_FINGERPRINT;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_IDLE_THINK_INTERVAL;
-    public static final ForgeConfigSpec.IntValue AUTONOMY_PERCEPTION_INTERVAL_TICKS;
-    public static final ForgeConfigSpec.BooleanValue AUTONOMY_PROACTIVE_MAINTENANCE;
+    public static Supplier<Boolean> AUTONOMY_ENABLED;
+    public static Supplier<Boolean> AUTONOMY_LOCAL_PLANNING;
+    public static Supplier<String> AUTONOMY_MODE;
+    public static Supplier<Integer> AUTONOMY_THINK_COOLDOWN_TICKS;
+    public static Supplier<Integer> AUTONOMY_MAX_PLAN_HORIZON;
+    public static Supplier<Integer> AUTONOMY_MAX_REPLANS_PER_GOAL;
+    public static Supplier<Integer> AUTONOMY_MAX_RETRIES_PER_STEP;
+    public static Supplier<Integer> AUTONOMY_MAX_LLM_CALLS_PER_GOAL;
+    public static Supplier<Integer> AUTONOMY_MAX_CONSECUTIVE_FAILURES;
+    public static Supplier<Integer> AUTONOMY_MAX_REPEATED_FAILURE_FINGERPRINT;
+    public static Supplier<Integer> AUTONOMY_IDLE_THINK_INTERVAL;
+    public static Supplier<Integer> AUTONOMY_PERCEPTION_INTERVAL_TICKS;
+    public static Supplier<Boolean> AUTONOMY_PROACTIVE_MAINTENANCE;
 
-    static {
-        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+    private static boolean defined;
+
+    /**
+     * Declares every Steve AI option on the given loader builder and binds the static
+     * accessors to the resulting config values. Must run once, from the mod constructor,
+     * before the loader builds and registers its spec.
+     */
+    public static synchronized void define(ConfigSpecBuilder builder) {
+        if (defined) {
+            throw new IllegalStateException("SteveConfig has already been defined");
+        }
+        defined = true;
 
         // ── AI provider selection ───────────────────────────────────
         builder.comment("AI Provider Selection").push("ai");
@@ -222,8 +234,6 @@ public class SteveConfig {
             .define("allowFlight", false);
 
         builder.pop();
-
-        SPEC = builder.build();
     }
 
     // ── Environment variable helpers ─────────────────────────────────

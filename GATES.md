@@ -43,7 +43,7 @@ Snapshot baseline: `04fbd543365f522e68e8a0ca0e9cd7f72f9d35da` on `main`.
   EVIDENCE: pending
 
 - [ ] G11: Forge GameTests cover autonomous item acquisition from prerequisites, protected replanning, restart replanning, absolute stop, malformed planner output, and no unauthorized mutation.
-  CHECK: ./gradlew runGameTestServer --stacktrace
+  CHECK: ./gradlew :runGameTestServer --stacktrace
   EXPECT: All /[0-9]+/ required tests passed
   EVIDENCE: pending
 

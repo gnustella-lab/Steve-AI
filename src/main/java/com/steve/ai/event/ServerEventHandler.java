@@ -2,33 +2,29 @@ package com.steve.ai.event;
 
 import com.steve.ai.SteveMod;
 import com.steve.ai.entity.SteveEntity;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 
-@Mod.EventBusSubscriber(modid = SteveMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
-public class ServerEventHandler {
-    @SubscribeEvent
-    public static void onEntityJoin(EntityJoinLevelEvent event) {
-        if (!event.getLevel().isClientSide() && event.getEntity() instanceof SteveEntity steve) {
+/** Loader-neutral server event logic; Forge/NeoForge listeners delegate here. */
+public final class ServerEventHandler {
+    private ServerEventHandler() {
+    }
+
+    public static void onEntityJoin(Level level, Entity entity) {
+        if (!level.isClientSide() && entity instanceof SteveEntity steve) {
             SteveMod.getSteveManager().registerSteve(steve);
         }
     }
 
-    @SubscribeEvent
-    public static void onEntityLeave(EntityLeaveLevelEvent event) {
-        if (!event.getLevel().isClientSide() && event.getEntity() instanceof SteveEntity steve) {
+    public static void onEntityLeave(Level level, Entity entity) {
+        if (!level.isClientSide() && entity instanceof SteveEntity steve) {
             SteveMod.getSteveManager().unregisterSteve(steve);
         }
     }
 
-    @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent.Post event) {
+    public static void onServerTickPost() {
         for (SteveEntity steve : SteveMod.getSteveManager().getActiveSteves()) {
             steve.ensureServerTick();
         }
     }
 }
-
