@@ -107,20 +107,22 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Steve AI ${{ steps.release_metadata.outputs.tag_name }}
           body: |
-            Steve AI 1.9.0 - Minecraft 26.3 port
+            Steve AI 1.9.1 - NeoForge support
 
-            This release moves the mod to Minecraft Java Edition 26.3 (Wilderness Bound) with Forge 66.1.9, Java 25, ForgeGradle 7 and Gradle 9.7.1. It replaces the previous 1.20.1 / Forge 47 / Java 17 toolchain and is not compatible with older Minecraft versions.
+            This release adds a NeoForge build of the mod for Minecraft Java Edition 26.3 (NeoForge 26.3.0.119). The Forge build (Forge 66.1.9) is unchanged in behavior and keeps its file name. Both require Java 25.
+
+            Added
+            - NeoForge build: `${{ steps.release_metadata.outputs.neo_jar_name }}`.
+            - The NeoForge build reads the same `config/steve-common.toml` file as Forge.
 
             Changed
-            - Migrated Minecraft API usage (Identifier, GuiGraphicsExtractor, new input events, event bus, data components, synched data, NBT codecs, recipe displays) to the 26.3 API.
-            - Updated mod metadata to loader [66,) and Minecraft [26.3,26.4,); pack format 121.
-            - Updated the GitHub Actions build and release workflows to Java 25 / Gradle 9.7.1.
-            - Updated the launcher script and technical documentation to the 26.3 toolchain.
+            - The mod code is now shared between loaders; only the Forge and NeoForge entry points differ.
+            - CI builds both loaders on every push and boots both GameTest servers.
 
             Verification
-            - GitHub Actions compiled main and test sources against forge 26.3-66.1.9 with `./gradlew clean test build`.
-            - The dedicated Forge GameTest server completed its test batch and initialized the mod runtime.
-            - Jar-in-Jar verification confirmed the installable artifact and all required bundled libraries.
+            - GitHub Actions built and tested both loaders with `./gradlew clean test build`.
+            - The Forge and NeoForge dedicated GameTest servers completed their test batch and initialized the mod runtime.
+            - Jar-in-Jar verification confirmed both installable artifacts and all required bundled libraries.
 
             Installation
             - Forge: install `${{ steps.release_metadata.outputs.jar_name }}` in your `mods` folder.

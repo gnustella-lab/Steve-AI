@@ -1,3 +1,23 @@
+Steve AI 1.9.1 - NeoForge support
+
+This release adds a NeoForge build of the mod for Minecraft Java Edition 26.3. The Forge build is unchanged in behavior and keeps its file name.
+
+Added
+
+- NeoForge 26.3.0.119 build: `steve-ai-mod-neoforge-1.9.1.jar` (built with ModDevGradle 2.0.151).
+- The NeoForge build uses the same `config/steve-common.toml` file as Forge.
+
+Changed
+
+- The mod code is now loader-neutral (`src/main`); only the entry points differ (`src/forge` for Forge, `neoforge/` for NeoForge).
+- Config schema, GameTest registration, entity registration, events, renderer, key mapping and HUD layer are wired per loader around shared code.
+- CI builds both loaders on every push, uploads both jars as artifacts and boots both GameTest servers; releases attach both jars with `.sha256` checksums.
+
+Verification
+
+- `./gradlew clean test build` builds and verifies both Jar-in-Jar artifacts with all bundled runtime libraries.
+- The Forge and NeoForge dedicated GameTest servers completed their test batch and initialized the mod runtime.
+
 Steve AI 1.9.0 - Minecraft 26.3 port
 
 This release moves the mod to Minecraft Java Edition 26.3 (Wilderness Bound) with Forge 66.1.9, Java 25, ForgeGradle 7 and Gradle 9.7.1. It replaces the previous 1.20.1 / Forge 47 / Java 17 toolchain and is not compatible with older Minecraft versions.
