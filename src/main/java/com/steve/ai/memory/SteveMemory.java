@@ -1,5 +1,7 @@
 package com.steve.ai.memory;
 
+import com.steve.ai.autonomy.life.LifeRecord;
+import com.steve.ai.autonomy.needs.NeedsMemory;
 import com.steve.ai.autonomy.AgentGoal;
 import com.steve.ai.autonomy.AutonomyMode;
 import com.steve.ai.planning.Plan;
@@ -40,6 +42,8 @@ public class SteveMemory {
     private final LinkedList<WorldFact> worldFacts;
     private final LinkedList<String> goalHistory;
     private final LinkedList<AgentGoal> persistedGoals;
+    private final NeedsMemory needs = new NeedsMemory();
+    private final LifeRecord life = new LifeRecord();
 
     public SteveMemory(com.steve.ai.entity.SteveEntity steve) {
         this.steve = steve;
@@ -50,6 +54,12 @@ public class SteveMemory {
         this.goalHistory = new LinkedList<>();
         this.persistedGoals = new LinkedList<>();
     }
+
+    /** Home, chest, shelter and LLM budget of a self-directed Steve. */
+    public NeedsMemory getNeeds() { return needs; }
+
+    /** Deaths, finished advancements and totals; it survives death. */
+    public LifeRecord getLife() { return life; }
 
     public String getCurrentGoal() {
         return activeGoal != null ? activeGoal.getDescription() : currentGoal;
@@ -245,12 +255,16 @@ public class SteveMemory {
         goalHistory.stream().limit(MAX_GOAL_HISTORY)
             .forEach(value -> historyList.add(StringTag.valueOf(bounded(value, 512))));
         tag.put("GoalHistory", historyList);
+        tag.put("Needs", needs.save());
+        tag.put("Life", life.save());
     }
 
     /** Full replacement load: fields absent from the incoming tag cannot remain stale. */
     public void loadFromNBT(CompoundTag tag) {
         clearAllState();
         if (tag == null || tag.isEmpty()) return;
+        needs.load(tag.getCompoundOrEmpty("Needs"));
+        life.load(tag.getCompoundOrEmpty("Life"));
 
         activeGoal = tag.contains("ActiveGoal")
             ? AgentGoal.load(tag.getCompoundOrEmpty("ActiveGoal")) : null;
@@ -307,6 +321,7 @@ public class SteveMemory {
         worldFacts.clear();
         goalHistory.clear();
         persistedGoals.clear();
+        needs.load(new CompoundTag());
     }
 
     private static int tokenScore(WorldFact fact, List<String> queryTokens) {

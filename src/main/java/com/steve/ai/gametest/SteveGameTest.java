@@ -17,4 +17,7 @@ public @interface SteveGameTest {
     String structure();
 
     int maxTicks() default 100;
+
+    /** Empty blocks kept around the test, for scenes that Steve explores. */
+    int padding() default 0;
 }

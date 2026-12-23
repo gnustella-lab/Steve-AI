@@ -83,8 +83,8 @@ public enum ActionPermission {
         return switch (actionName.toLowerCase()) {
             case "pathfind", "follow" -> MOVEMENT;
             case "say" -> INTERACTION;
-            case "mine", "gather", "search_resource" -> GATHERING;
-            case "place", "build" -> BUILDING;
+            case "mine", "gather", "search_resource", "prospect", "surface" -> GATHERING;
+            case "place", "build", "shelter" -> BUILDING;
             case "attack" -> COMBAT;
             case "pickup_item", "give_item", "deposit_item", "withdraw_item",
                  "equip_item", "unequip_item", "drop_item", "consume_item",

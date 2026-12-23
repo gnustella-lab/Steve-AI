@@ -59,7 +59,10 @@ class TaskValidatorTest {
             "width", 9, "height", 6, "depth", 9))));
         assertTrue(TaskValidator.isValid(new Task("follow", Map.of("player", "me"))));
         assertTrue(TaskValidator.isValid(new Task("say", Map.of("text", "Vou buscar madeira."))));
-        assertEquals(21, ActionRegistry.getInstance().getDescriptors().size());
+        assertTrue(TaskValidator.isValid(new Task("shelter", Map.of())));
+        assertTrue(TaskValidator.isValid(new Task("surface", Map.of())));
+        assertTrue(TaskValidator.isValid(new Task("prospect", Map.of("resource", "iron_ore", "depth", 16))));
+        assertEquals(24, ActionRegistry.getInstance().getDescriptors().size());
         assertTrue(ActionRegistry.getInstance().getDescriptors().stream()
             .noneMatch(descriptor -> descriptor.schemaVersion().equals("legacy")));
     }

@@ -3,6 +3,8 @@ package com.steve.ai.entity;
 import com.steve.ai.SteveMod;
 import com.steve.ai.action.ActionExecutor;
 import com.steve.ai.autonomy.AutonomyController;
+import com.steve.ai.autonomy.ReflexController;
+import com.steve.ai.autonomy.life.LifeKeeper;
 import com.steve.ai.config.SteveConfig;
 import com.steve.ai.inventory.SteveInventory;
 import com.steve.ai.memory.SteveMemory;
@@ -46,6 +48,8 @@ public class SteveEntity extends PathfinderMob {
     private final SteveAccessProfile accessProfile;
     private ActionExecutor actionExecutor;
     private AutonomyController autonomyController;
+    private ReflexController reflexes;
+    private boolean unloading;
     private int tickCounter = 0;
     private long lastAutonomyGameTime = Long.MIN_VALUE;
     private boolean isFlying = false;
@@ -91,6 +95,14 @@ public class SteveEntity extends PathfinderMob {
     }
 
     /**
+     * The free block his feet are in. On mud or farmland, which are a little lower than a full block,
+     * {@link #blockPosition()} is the ground itself.
+     */
+    public BlockPos feetPosition() {
+        return BlockPos.containing(getX(), getY() + 0.2, getZ());
+    }
+
+    /**
      * Runs a full entity tick when the chunk is loaded but not entity-ticking.
      * Dedicated servers with no nearby player skip mob ticks; Steves must keep working.
      */
@@ -101,11 +113,18 @@ public class SteveEntity extends PathfinderMob {
         if (lastAutonomyGameTime == this.level().getGameTime()) {
             return;
         }
+        // Nothing stops him at the edge of the loaded world, and behind it he would freeze and be lost.
+        if (!this.level().hasChunksAt(blockPosition().offset(-16, 0, -16), blockPosition().offset(16, 0, 16))) {
+            return;
+        }
+        // As the level does it: his age has to go on, or half of all Steves would never start to swim.
+        this.commonTick();
         this.tick();
     }
 
     private void tickAutonomyIfNeeded() {
-        if (this.level().isClientSide()) {
+        // A dying entity still ticks for a second; it must not go on working.
+        if (this.level().isClientSide() || !this.isAlive()) {
             return;
         }
         long now = this.level().getGameTime();
@@ -113,9 +132,16 @@ public class SteveEntity extends PathfinderMob {
             return;
         }
         lastAutonomyGameTime = now;
+        // A chunk can leave and come back without the join event that would list him again.
+        if (SteveMod.getSteveManager().getSteve(getUUID()) == null) {
+            SteveMod.getSteveManager().registerSteve(this);
+        }
         tickCounter++;
         if (tickCounter % 20 == 0) {
             syncEquipmentToInventory();
+        }
+        if (getReflexes().tick()) {
+            return;
         }
         getActionExecutor().tick();
         getAutonomyController().tick();
@@ -200,6 +226,19 @@ public class SteveEntity extends PathfinderMob {
         return this.autonomyController;
     }
 
+    /** Returns the reactions that run before any plan. */
+    public ReflexController getReflexes() {
+        if (this.reflexes == null) {
+            this.reflexes = new ReflexController(this);
+        }
+        return this.reflexes;
+    }
+
+    /** True while this Steve is being saved and unloaded, when his actions must not touch the world. */
+    public boolean isUnloading() {
+        return unloading;
+    }
+
     /**
      * Resolves the player for controller-relative behavior without selecting unrelated nearby players.
      * Ownerless legacy Steves retain nearest-player fallback when no controller is available.
@@ -277,8 +316,13 @@ public class SteveEntity extends PathfinderMob {
         this.setPermanentlyInvulnerable(false);
     }
 
-    protected void pickUpItem(ItemEntity itemEntity) {
-        if (level().isClientSide() || itemEntity == null || itemEntity.isRemoved()) {
+    @Override
+    protected void pickUpItem(ServerLevel level, ItemEntity itemEntity) {
+        if (itemEntity == null || itemEntity.isRemoved()) {
+            return;
+        }
+        // What he left behind on purpose stays there.
+        if (itemEntity.getOwner() == this) {
             return;
         }
         ItemStack offered = itemEntity.getItem();
@@ -298,11 +342,13 @@ public class SteveEntity extends PathfinderMob {
         }
     }
 
+    @Override
     public boolean canHoldItem(ItemStack stack) {
         return inventory.canInsert(stack);
     }
 
-    public boolean wantsToPickUp(ItemStack stack) {
+    @Override
+    public boolean wantsToPickUp(ServerLevel level, ItemStack stack) {
         return inventory.canInsert(stack);
     }
 
@@ -315,6 +361,11 @@ public class SteveEntity extends PathfinderMob {
      * from the main hand without duplication.</p>
      */
     public boolean breakBlockIntoInventory(BlockPos position) {
+        return breakBlock(position, true);
+    }
+
+    /** @param collect false leaves what the block drops on the ground, where Steve does not pick it up again */
+    public boolean breakBlock(BlockPos position, boolean collect) {
         if (!(level() instanceof ServerLevel serverLevel)
                 || !serverLevel.getServer().isSameThread()
                 || !serverLevel.isLoaded(position)
@@ -328,19 +379,32 @@ public class SteveEntity extends PathfinderMob {
         }
         BlockEntity blockEntity = serverLevel.getBlockEntity(position);
         ItemStack tool = getMainHandItem();
-        java.util.List<ItemStack> drops = Block.getDrops(
-            state, serverLevel, position, blockEntity, this, tool);
+        // As for a player, stone broken without a pickaxe is lost.
+        java.util.List<ItemStack> drops = state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)
+            ? java.util.List.of() : Block.getDrops(state, serverLevel, position, blockEntity, this, tool);
         if (!serverLevel.destroyBlock(position, false, this)) {
             return false;
         }
         applyToolWear(state, tool);
         for (ItemStack drop : drops) {
+            if (!collect) {
+                leaveBehind(serverLevel, position, drop);
+                continue;
+            }
             ItemStack remainder = inventory.insert(drop);
             if (!remainder.isEmpty()) {
                 Block.popResource(serverLevel, position, remainder);
             }
         }
         return true;
+    }
+
+    private void leaveBehind(ServerLevel level, BlockPos position, ItemStack stack) {
+        if (stack.isEmpty()) return;
+        ItemEntity item = new ItemEntity(level, position.getX() + 0.5, position.getY() + 0.25, position.getZ() + 0.5, stack);
+        item.setDefaultPickUpDelay();
+        item.setThrower(this);
+        level.addFreshEntity(item);
     }
 
     /**
@@ -457,6 +521,7 @@ public class SteveEntity extends PathfinderMob {
 
     @Override
     public void remove(RemovalReason reason) {
+        unloading = reason.shouldSave();
         if (autonomyController != null) {
             autonomyController.shutdown();
         }
@@ -468,8 +533,12 @@ public class SteveEntity extends PathfinderMob {
 
     @Override
     public void die(DamageSource source) {
+        // First of all, because vanilla would keep, damage or lose what he wears.
+        boolean lives = !this.dead && !this.isRemoved();
+        if (lives && dropInventoryContents() && level() instanceof ServerLevel serverLevel) {
+            LifeKeeper.of(serverLevel.getServer()).recordDeath(this, serverLevel);
+        }
         super.die(source);
-        dropInventoryContents();
     }
 
     /**
@@ -487,6 +556,13 @@ public class SteveEntity extends PathfinderMob {
         for (ItemStack stack : inventory.drainAll()) {
             spawnAtLocation(serverLevel, stack);
         }
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack stack = getItemBySlot(slot);
+            if (stack.isEmpty()) continue;
+            setItemSlot(slot, ItemStack.EMPTY);
+            spawnAtLocation(serverLevel, stack);
+        }
+        syncEquipmentToInventory();
         return true;
     }
 

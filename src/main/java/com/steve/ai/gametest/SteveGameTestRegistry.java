@@ -29,10 +29,17 @@ public final class SteveGameTestRegistry {
         LocalAutonomyGameTests.class,
         MiningSearchGameTests.class,
         SurvivalCraftGameTests.class,
-        CompoundLocalGameTests.class
+        CompoundLocalGameTests.class,
+        NeedsGameTests.class,
+        NightGameTests.class,
+        LifeGameTests.class,
+        EscapeGameTests.class,
+        DuskGameTests.class,
+        SkillGameTests.class,
+        SurvivalProofGameTests.class
     );
 
-    public record TestFunction(Identifier id, Identifier structure, int maxTicks,
+    public record TestFunction(Identifier id, Identifier structure, int maxTicks, int padding,
                                Consumer<GameTestHelper> function) {
     }
 
@@ -87,6 +94,7 @@ public final class SteveGameTestRegistry {
                 Identifier.fromNamespaceAndPath(namespace, snake(method.getName())),
                 structure,
                 test.maxTicks(),
+                test.padding(),
                 helper -> invoke(handle, helper)));
         }
         return functions;

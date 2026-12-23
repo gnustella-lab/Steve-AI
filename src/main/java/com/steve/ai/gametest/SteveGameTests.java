@@ -809,6 +809,7 @@ public final class SteveGameTests {
         helper.setBlock(relative, Blocks.STONE);
         SteveEntity steve = new SteveEntity(SteveMod.STEVE_ENTITY.get(), helper.getLevel());
         steve.setPos(net.minecraft.world.phys.Vec3.atLowerCornerOf(helper.absolutePos(new BlockPos(1, 2, 1))));
+        steve.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_PICKAXE));
         ItemStack filler = new ItemStack(Items.DIRT, 64);
         while (steve.getSteveInventory().canInsert(filler.copy())) {
             steve.getSteveInventory().insert(filler.copy());

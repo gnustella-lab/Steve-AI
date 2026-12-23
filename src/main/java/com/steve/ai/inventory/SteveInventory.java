@@ -350,6 +350,31 @@ public final class SteveInventory {
     }
 
     /**
+     * Puts the slowest suitable tool into the main hand, so that better ones are saved.
+     *
+     * @return false when no carried tool is suitable
+     */
+    public boolean holdSlowest(Predicate<ItemStack> suitable, net.minecraft.world.level.block.state.BlockState state) {
+        ItemStack held = getMainHandItem();
+        int bestSlot = -1;
+        float bestSpeed = !held.isEmpty() && suitable.test(held) ? held.getDestroySpeed(state) : Float.MAX_VALUE;
+        for (int slot = 0; slot < contents.size(); slot++) {
+            ItemStack candidate = contents.get(slot);
+            if (candidate.isEmpty() || !suitable.test(candidate)) continue;
+            if (candidate.getDestroySpeed(state) < bestSpeed) {
+                bestSpeed = candidate.getDestroySpeed(state);
+                bestSlot = slot;
+            }
+        }
+        if (bestSlot >= 0) {
+            ItemStack selected = contents.get(bestSlot).copy();
+            contents.set(bestSlot, held.isEmpty() ? ItemStack.EMPTY : held.copy());
+            setMainHandItem(selected);
+        }
+        return bestSpeed != Float.MAX_VALUE;
+    }
+
+    /**
      * Reverses a temporary main-hand swap without creating or losing a stack.
      *
      * @param previousMainHand snapshot returned by {@link #equipBestTool}
@@ -564,6 +589,10 @@ public final class SteveInventory {
     private static boolean isEffectiveTool(ItemStack stack, net.minecraft.world.level.block.Block block) {
         if (stack.isEmpty()) return false;
         if (stack.get(DataComponents.TOOL) == null) return toolLike(stack);
+        // A wooden pickaxe breaks iron ore as well, but gets nothing out of it.
+        if (block.defaultBlockState().requiresCorrectToolForDrops()) {
+            return stack.isCorrectToolForDrops(block.defaultBlockState());
+        }
         return stack.getDestroySpeed(block.defaultBlockState()) > 1.0f;
     }
 
@@ -631,9 +660,10 @@ public final class SteveInventory {
         return total[0];
     }
 
+    /** Swaps a carried weapon into the main hand only if it hits harder than what is held now. */
     public ItemStack equipBestWeapon() {
         ItemStack best = null;
-        double bestScore = -1.0D;
+        double bestScore = attributeValue(getMainHandItem(), EquipmentSlot.MAINHAND, Attributes.ATTACK_DAMAGE);
         int bestSlot = -1;
         for (int i = 0; i < contents.size(); i++) {
             ItemStack stack = contents.get(i);

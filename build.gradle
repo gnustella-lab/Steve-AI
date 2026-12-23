@@ -42,6 +42,7 @@ minecraft {
         register('gameTestServer') {
             workingDir = layout.projectDirectory.dir('run-gametest')
             systemProperty 'forge.enabledGameTestNamespaces', (project.findProperty('gameTestNamespaces') ?: 'steve').toString()
+            systemProperty 'steve.proofSeed', (project.findProperty('proofSeed') ?: '1').toString()
             systemProperty 'forge.logging.console.level', 'info'
         }
     }
@@ -54,6 +55,8 @@ sourceSets.main {
     resources {
         srcDir 'src/forge/resources'
         srcDir 'src/generated/resources'
+        // Only for scripts/survival_proof.sh: replaces the flat test world with a natural one.
+        if (project.hasProperty('naturalWorld')) srcDir 'src/naturalworld/resources'
     }
 }
 

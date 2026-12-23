@@ -280,6 +280,36 @@ public class CoreActionsPlugin implements ActionPlugin {
             (steve, task, ctx) -> new SmeltItemAction(steve, task), priority);
 
         registry.register(descriptor(
+                "shelter",
+                "Close a small shelter of carried dirt or stone and wait in it until morning",
+                ActionPermission.BUILDING,
+                JsonSchema.object().build(),
+                "{\"action\":\"shelter\",\"parameters\":{}}",
+                ActionCapability.WORLD_WRITE, ActionCapability.INVENTORY_WRITE),
+            (steve, task, ctx) -> new ShelterAction(steve, task), priority);
+
+        registry.register(descriptor(
+                "prospect",
+                "Dig a safe stair and tunnel until the wanted ore or stone shows in a wall",
+                ActionPermission.GATHERING,
+                JsonSchema.object()
+                    .requiredString("resource", 1, 128)
+                    .optionalInteger("depth", -64, 320)
+                    .build(),
+                "{\"action\":\"prospect\",\"parameters\":{\"resource\":\"iron_ore\",\"depth\":16}}",
+                ActionCapability.WORLD_WRITE, ActionCapability.INVENTORY_WRITE),
+            (steve, task, ctx) -> new ProspectAction(steve, task), priority);
+
+        registry.register(descriptor(
+                "surface",
+                "Dig a safe stair up until there is open sky",
+                ActionPermission.GATHERING,
+                JsonSchema.object().build(),
+                "{\"action\":\"surface\",\"parameters\":{}}",
+                ActionCapability.WORLD_WRITE, ActionCapability.INVENTORY_WRITE),
+            (steve, task, ctx) -> new SurfaceAction(steve, task), priority);
+
+        registry.register(descriptor(
                 "local",
                 "Run one offline local command (English or Portuguese craft/gather/smelt/mine). No extra LLM call.",
                 ActionPermission.CRAFTING,

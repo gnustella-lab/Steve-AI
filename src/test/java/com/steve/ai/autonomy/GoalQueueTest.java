@@ -101,4 +101,19 @@ class GoalQueueTest {
         queue.resumeAll(11L);
         assertEquals(first, queue.pollNext());
     }
+
+    @Test
+    void removedGoalsLeaveTheQueueButKeepTheirStatus() {
+        GoalQueue queue = new GoalQueue();
+        AgentGoal waiting = AgentGoal.create("wait", GoalOrigin.USER, GoalPriority.USER, null, 0);
+        AgentGoal active = AgentGoal.create("work", GoalOrigin.USER, GoalPriority.USER, null, 0);
+        queue.activate(active, 1);
+        active.block("no way", 2);
+        queue.enqueue(waiting, 2);
+        queue.remove(active.getId());
+        queue.remove(waiting.getId());
+        assertEquals(GoalStatus.BLOCKED, active.getStatus());
+        assertTrue(queue.isEmpty());
+        assertTrue(queue.find(active.getId()) == null);
+    }
 }

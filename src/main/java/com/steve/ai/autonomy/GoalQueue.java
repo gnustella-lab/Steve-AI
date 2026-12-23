@@ -139,6 +139,12 @@ public final class GoalQueue {
         return false;
     }
 
+    /** Takes a goal out without changing its status, because somebody else keeps it from now on. */
+    public void remove(UUID goalId) {
+        if (active != null && active.getId().equals(goalId)) active = null;
+        removeQueued(goalId);
+    }
+
     public List<AgentGoal> getPendingGoals() {
         List<Entry> entries = new ArrayList<>(pending);
         entries.sort(ORDER);

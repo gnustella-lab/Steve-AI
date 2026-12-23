@@ -22,6 +22,8 @@ sourceSets.main {
     resources {
         srcDir rootProject.file('src/main/resources')
         srcDir rootProject.file('src/generated/resources')
+        // Only for scripts/survival_proof.sh: replaces the flat test world with a natural one.
+        if (project.hasProperty('naturalWorld')) srcDir rootProject.file('src/naturalworld/resources')
     }
 }
 
@@ -52,6 +54,8 @@ neoForge {
         gameTestServer {
             type = 'gameTestServer'
             gameDirectory = project.file('run-gametest')
+            systemProperty 'steve.gameTestNamespaces', (project.findProperty('gameTestNamespaces') ?: 'steve').toString()
+            systemProperty 'steve.proofSeed', (project.findProperty('proofSeed') ?: '1').toString()
         }
     }
 

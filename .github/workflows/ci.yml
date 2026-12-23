@@ -89,8 +89,23 @@ jobs:
           localPlanning = true
           maxLlmCallsPerGoal = 0
           CONFIG
-          ./gradlew :neoforge:runGameTestServer --stacktrace | tee neoforge-gametest.log
-          grep -F "GAME TESTS COMPLETE" neoforge-gametest.log
+          # steve_night and steve_dusk change the world clock, so they run on their own.
+          ./gradlew :neoforge:runGameTestServer -PgameTestNamespaces=steve_local,steve_needs --stacktrace | tee neoforge-gametest.log
+          ./gradlew :neoforge:runGameTestServer -PgameTestNamespaces=steve_night --stacktrace | tee neoforge-night-gametest.log
+          ./gradlew :neoforge:runGameTestServer -PgameTestNamespaces=steve_dusk --stacktrace | tee neoforge-dusk-gametest.log
+          # Only maxAnchoredSteves Steves stay awake at the same time, so these suites run one by one.
+          ./gradlew :neoforge:runGameTestServer -PgameTestNamespaces=steve_life --stacktrace | tee neoforge-life-gametest.log
+          ./gradlew :neoforge:runGameTestServer -PgameTestNamespaces=steve_escape --stacktrace | tee neoforge-escape-gametest.log
+          # A scripted planner stands in for the LLM here, which needs a budget.
+          sed -i 's/maxLlmCallsPerGoal = 0/maxLlmCallsPerGoal = 12/' neoforge/run-gametest/config/steve-common.toml
+          ./gradlew :neoforge:runGameTestServer -PgameTestNamespaces=steve_skills --stacktrace | tee neoforge-skills-gametest.log
+          # Vanilla's own test always passes, so also check that the Steve tests were run.
+          grep -E "All [1-9][0-9]+ required tests passed" neoforge-gametest.log
+          grep -E "All [2-9] required tests passed" neoforge-night-gametest.log
+          grep -E "All [2-9] required tests passed" neoforge-dusk-gametest.log
+          grep -E "All [2-9] required tests passed" neoforge-life-gametest.log
+          grep -E "All [1-9][0-9]+ required tests passed" neoforge-escape-gametest.log
+          grep -E "All [2-9] required tests passed" neoforge-skills-gametest.log
           grep -F "Plugin loading complete: 1 plugins loaded" neoforge-gametest.log
 
       - name: Upload verification reports
@@ -101,6 +116,6 @@ jobs:
           path: |
             build/reports/tests/
             local-gametest.log
-            neoforge-gametest.log
+            neoforge-*gametest.log
             run-gametest/logs/
             neoforge/run-gametest/logs/

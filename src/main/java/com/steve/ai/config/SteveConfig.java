@@ -1,5 +1,7 @@
 package com.steve.ai.config;
 
+import com.steve.ai.autonomy.needs.AutonomousActions;
+
 import java.util.function.Supplier;
 
 /**
@@ -64,9 +66,31 @@ public class SteveConfig {
     public static Supplier<Integer> AUTONOMY_MAX_LLM_CALLS_PER_GOAL;
     public static Supplier<Integer> AUTONOMY_MAX_CONSECUTIVE_FAILURES;
     public static Supplier<Integer> AUTONOMY_MAX_REPEATED_FAILURE_FINGERPRINT;
-    public static Supplier<Integer> AUTONOMY_IDLE_THINK_INTERVAL;
     public static Supplier<Integer> AUTONOMY_PERCEPTION_INTERVAL_TICKS;
-    public static Supplier<Boolean> AUTONOMY_PROACTIVE_MAINTENANCE;
+    public static Supplier<Integer> AUTONOMY_MAX_LLM_CALLS_PER_DAY;
+    public static Supplier<Integer> AUTONOMY_SEARCH_RADIUS;
+    public static Supplier<Integer> AUTONOMY_SEARCH_BLOCKS_PER_TICK;
+
+    // ── Needs and reflexes ──────────────────────────────────────────
+    public static Supplier<Integer> NEED_INTERVAL_TICKS;
+    public static Supplier<Integer> ANCHOR_RADIUS;
+    public static Supplier<Integer> MAX_ANCHORED_STEVES;
+    public static Supplier<Integer> BLOCKED_RETRY_TICKS;
+    public static Supplier<Integer> MAX_BLOCKED_RETRIES;
+    public static Supplier<Boolean> RESPAWN;
+    public static Supplier<Integer> RESPAWN_DELAY_TICKS;
+    public static Supplier<Integer> MAX_DEATHS_PER_DAY;
+    public static Supplier<Boolean> LADDER;
+    public static Supplier<Integer> MAX_SKILLS;
+    public static Supplier<Integer> NEED_LOW;
+    public static Supplier<Integer> NEED_HIGH;
+    public static Supplier<Integer> NEED_RETRY_TICKS;
+    public static Supplier<Integer> AUTONOMY_RADIUS;
+    public static Supplier<String> AUTONOMOUS_ACTIONS;
+    public static Supplier<Boolean> REFLEXES;
+    public static Supplier<Integer> REFLEX_INTERVAL_TICKS;
+    public static Supplier<Integer> REFLEX_FLEE_HEALTH;
+    public static Supplier<Integer> REFLEX_EAT_HEALTH;
 
     private static boolean defined;
 
@@ -180,17 +204,97 @@ public class SteveConfig {
             .comment("Maximum repeats of the same strategy fingerprint")
             .defineInRange("maxRepeatedFailureFingerprint", 2, 1, 16);
 
-        AUTONOMY_IDLE_THINK_INTERVAL = builder
-            .comment("Ticks between optional proactive maintenance checks")
-            .defineInRange("idleThinkInterval", 1_200, 100, 24_000);
-
         AUTONOMY_PERCEPTION_INTERVAL_TICKS = builder
             .comment("Minimum ticks between bounded perception snapshots")
             .defineInRange("perceptionIntervalTicks", 20, 1, 1_200);
 
-        AUTONOMY_PROACTIVE_MAINTENANCE = builder
-            .comment("Allow explicitly configured, non-destructive maintenance goals while idle")
-            .define("proactiveMaintenance", false);
+        AUTONOMY_MAX_LLM_CALLS_PER_DAY = builder
+            .comment("Maximum LLM calls of one PROACTIVE Steve per game day, across all of his goals")
+            .defineInRange("maxLlmCallsPerDay", 24, 0, 1_024);
+
+        AUTONOMY_SEARCH_RADIUS = builder
+            .comment("Default distance in blocks at which Steve can find resources in loaded chunks")
+            .defineInRange("searchRadius", 32, 8, 64);
+
+        AUTONOMY_SEARCH_BLOCKS_PER_TICK = builder
+            .comment("Blocks one Steve may read per tick while searching (4096 is one chunk section)")
+            .defineInRange("searchBlocksPerTick", 4_096, 256, 65_536);
+
+        NEED_INTERVAL_TICKS = builder
+            .comment("PROACTIVE mode: ticks between checks of health, food, shelter, tools and space")
+            .defineInRange("needIntervalTicks", 100, 20, 24_000);
+
+        NEED_LOW = builder
+            .comment("A need below this score (0-100) becomes a goal")
+            .defineInRange("needLow", 40, 1, 100);
+
+        NEED_HIGH = builder
+            .comment("The goal is done when the need reaches this score. Keep it above needLow.")
+            .defineInRange("needHigh", 70, 1, 100);
+
+        NEED_RETRY_TICKS = builder
+            .comment("Ticks before Steve tries again to satisfy a need that he had to give up on")
+            .defineInRange("needRetryTicks", 2_400, 100, 72_000);
+
+        AUTONOMY_RADIUS = builder
+            .comment("How far from home a self-directed Steve may gather, hunt and explore")
+            .defineInRange("autonomyRadius", 128, 16, 1_024);
+
+        AUTONOMOUS_ACTIONS = builder
+            .comment("Comma-separated actions a Steve may start on his own. The LLM cannot change this list.")
+            .define("autonomousActions", AutonomousActions.DEFAULT);
+
+        ANCHOR_RADIUS = builder
+            .comment("Chunks around a PROACTIVE Steve that stay loaded without players. The outer two do not tick.")
+            .defineInRange("anchorRadius", 4, 2, 8);
+
+        MAX_ANCHORED_STEVES = builder
+            .comment("How many PROACTIVE Steves may keep their chunks loaded at the same time (0 = none)")
+            .defineInRange("maxAnchoredSteves", 4, 0, 50);
+
+        BLOCKED_RETRY_TICKS = builder
+            .comment("PROACTIVE mode: ticks before a blocked order is tried again. Doubles with every retry.")
+            .defineInRange("blockedRetryTicks", 2_400, 100, 72_000);
+
+        MAX_BLOCKED_RETRIES = builder
+            .comment("How often a blocked order is tried again (0 = never)")
+            .defineInRange("maxBlockedRetries", 3, 0, 10);
+
+        RESPAWN = builder
+            .comment("A PROACTIVE Steve comes back home after death, without the items he dropped")
+            .define("respawn", true);
+
+        RESPAWN_DELAY_TICKS = builder
+            .comment("Ticks between death and return")
+            .defineInRange("respawnDelayTicks", 600, 100, 24_000);
+
+        MAX_DEATHS_PER_DAY = builder
+            .comment("After more deaths than this in one game day, Steve returns the next day")
+            .defineInRange("maxDeathsPerDay", 3, 1, 100);
+
+        LADDER = builder
+            .comment("When all needs are met, work towards the next advancement that Steve knows a way to")
+            .define("advancementLadder", true);
+
+        MAX_SKILLS = builder
+            .comment("Plans that worked are remembered and reused instead of asking the LLM again (0 = off)")
+            .defineInRange("maxSkills", 64, 0, 1_024);
+
+        REFLEXES = builder
+            .comment("Let Steve flee, fight back and eat without waiting for a plan")
+            .define("reflexes", true);
+
+        REFLEX_INTERVAL_TICKS = builder
+            .comment("Ticks between reflex checks")
+            .defineInRange("reflexIntervalTicks", 10, 1, 200);
+
+        REFLEX_FLEE_HEALTH = builder
+            .comment("Steve runs from an attacker at or below this health")
+            .defineInRange("fleeHealth", 6, 0, 20);
+
+        REFLEX_EAT_HEALTH = builder
+            .comment("Steve eats carried food at or below this health when nothing is attacking him")
+            .defineInRange("eatHealth", 14, 0, 20);
 
         builder.pop();
 

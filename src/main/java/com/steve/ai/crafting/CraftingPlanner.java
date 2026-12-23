@@ -92,14 +92,15 @@ public class CraftingPlanner {
         Map<String, Recipe<?>> recipeMap = new HashMap<>();
 
         // Collect all recipes that could be involved
-        collectRelevantRecipes(level, targetItem, graph, recipeMap, new java.util.HashSet<>(), inventory);
+        collectRelevantRecipes(level, targetItem, graph, recipeMap, new java.util.HashSet<>(),
+            new java.util.HashSet<>(), inventory);
 
         // Table creation consumes real planks too. Include their producer even for
         // recipes (e.g. furnaces) whose own ingredients contain no wood.
         if (inventory.count(Items.CRAFTING_TABLE) == 0 && recipeMap.values().stream()
                 .anyMatch(recipe -> com.steve.ai.crafting.ModernRecipes.needsCraftingTable(recipe))) {
             collectRelevantRecipes(level, "minecraft:oak_planks", graph, recipeMap,
-                new java.util.HashSet<>(), inventory);
+                new java.util.HashSet<>(), new java.util.HashSet<>(), inventory);
         }
 
         List<String> order;
@@ -158,6 +159,8 @@ public class CraftingPlanner {
                 continue;
             }
             int missing = missingIngredientKinds(recipe, inventory);
+            // Nobody carries the bale: making one out of wheat to get wheat would go in circles.
+            if (missing > 0 && isUnpacking(recipes, recipe, target)) continue;
             int preference = overworldPreference(recipe);
             int score = missing * 100 + preference;
             if (score < bestMissing) {
@@ -169,6 +172,21 @@ public class CraftingPlanner {
             }
         }
         return best;
+    }
+
+    /** Takes a storage block apart, such as a hay bale into wheat, and packing it needs the same item. */
+    private static boolean isUnpacking(java.util.Collection<net.minecraft.world.item.crafting.RecipeHolder<?>> recipes,
+            Recipe<?> recipe, net.minecraft.world.item.Item target) {
+        List<Ingredient> ingredients = ModernRecipes.ingredientsOf(recipe);
+        if (ingredients.size() != 1) return false;
+        for (ItemStack storage : ModernRecipes.itemsOf(ingredients.get(0))) {
+            for (var holder : recipes) {
+                List<Ingredient> packed = ModernRecipes.ingredientsOf(holder.value());
+                if (ModernRecipes.resultOf(holder.value()).is(storage.getItem()) && packed.size() > 1
+                        && packed.stream().allMatch(ingredient -> ingredient.test(new ItemStack(target)))) return true;
+            }
+        }
+        return false;
     }
 
     private static int missingIngredientKinds(Recipe<?> recipe, SteveInventory inventory) {
@@ -227,14 +245,18 @@ public class CraftingPlanner {
             RecipeDependencyGraph graph,
             Map<String, Recipe<?>> recipeMap,
             java.util.Set<String> visited,
+            java.util.Set<String> path,
             SteveInventory inventory) {
 
         if (visited.contains(targetItem)) return;
-        visited.add(targetItem);
 
         var recipeHolder = findRecipeForItem(level, targetItem, inventory);
         if (recipeHolder == null) return;
         Recipe<?> recipe = recipeHolder.value();
+        // Stone comes from cobblestone and cobblestone from stone. Whatever is already being made on
+        // the way here cannot be its own ingredient, so this item has to be found instead.
+        if (needsAny(recipe, path)) return;
+        visited.add(targetItem);
 
         String recipeId = recipeHolder.id().toString();
         if (recipeMap.containsKey(recipeId)) return;
@@ -255,6 +277,11 @@ public class CraftingPlanner {
 
         graph.addRecipe(recipeId, recipe.getType(), ingredients, resultItem, resultCount);
 
+        // A carried bale is simply taken apart; how it was packed does not matter.
+        if (isUnpacking(level.getServer().getRecipeManager().getRecipes(), recipe,
+                com.steve.ai.crafting.ModernRecipes.resultOf(recipe).getItem())) return;
+
+        path.add(resultItem);
         // Recursively collect recipes even when some matching inventory is present. A single
         // existing ingredient must not hide a dependency needed for a larger requested quantity.
         for (var ingredient : com.steve.ai.crafting.ModernRecipes.ingredientsOf(recipe)) {
@@ -263,11 +290,17 @@ public class CraftingPlanner {
                 String itemName = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(
                     item.getItem()).toString();
                 if (findRecipeForItem(level, itemName, inventory) != null) {
-                    collectRelevantRecipes(level, itemName, graph, recipeMap, visited, inventory);
+                    collectRelevantRecipes(level, itemName, graph, recipeMap, visited, path, inventory);
                     break;
                 }
             }
         }
+        path.remove(resultItem);
+    }
+
+    private static boolean needsAny(Recipe<?> recipe, java.util.Set<String> items) {
+        return ModernRecipes.ingredientsOf(recipe).stream().flatMap(ingredient -> ModernRecipes.itemsOf(ingredient).stream())
+            .anyMatch(item -> items.contains(BuiltInRegistries.ITEM.getKey(item.getItem()).toString()));
     }
 
     private static String resolveIngredientName(net.minecraft.world.item.crafting.Ingredient ingredient) {

@@ -170,6 +170,12 @@ public class ActionExecutor {
         return autonomyManaged && (currentAction != null || !taskQueue.isEmpty());
     }
 
+    /** True while an action with this name is running, for any kind of goal. */
+    public boolean isRunning(String actionName) {
+        return currentAction != null && currentAction.getTask() != null
+            && actionName.equals(currentAction.getTask().getAction());
+    }
+
     /** Cancels transient runtime state without cancelling the persisted goal itself. */
     public void stopAutonomousExecution() {
         if (planningFuture != null) planningFuture.cancel(true);

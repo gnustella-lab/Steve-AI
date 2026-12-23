@@ -4,6 +4,15 @@ import com.steve.ai.SteveMod;
 import com.steve.ai.action.ActionExecutor;
 import com.steve.ai.action.ActionResult;
 import com.steve.ai.action.Task;
+import com.steve.ai.action.actions.Approach;
+import com.steve.ai.autonomy.life.RetryPolicy;
+import com.steve.ai.autonomy.needs.AutonomousActions;
+import com.steve.ai.autonomy.needs.Need;
+import com.steve.ai.autonomy.needs.NeedGoal;
+import com.steve.ai.autonomy.needs.NeedScores;
+import com.steve.ai.autonomy.needs.NeedSensor;
+import com.steve.ai.autonomy.needs.NeedsMemory;
+import com.steve.ai.autonomy.needs.Shelter;
 import com.steve.ai.config.SteveConfig;
 import com.steve.ai.entity.SteveEntity;
 import com.steve.ai.execution.AgentState;
@@ -20,6 +29,7 @@ import com.steve.ai.perception.ObservationSnapshot;
 import com.steve.ai.planning.Plan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +50,8 @@ public final class AutonomyController {
     private final LocalGoalPlanner localGoalPlanner = new LocalGoalPlanner();
     private List<LocalGoalPlanner.Request> localSequence;
     private final RecoveryEngine recoveryEngine = new RecoveryEngine();
+    private final SelfDirection selfDirection;
+    private final SkillUse skillUse;
     private final FailureTracker failureTracker;
     private final ObservationService observationService;
     private final AutonomyPlanner injectedPlanner;
@@ -55,7 +67,6 @@ public final class AutonomyController {
     private UUID planningGoalId;
     private long localTick;
     private long nextThinkTick;
-    private long idleTicks;
     private int invalidResponseAttempts;
     private String lastFailure = "";
     private String lastSummary = "";
@@ -75,6 +86,8 @@ public final class AutonomyController {
         this.executor = executor;
         this.stateMachine = executor.getStateMachine();
         this.injectedPlanner = planner;
+        this.selfDirection = new SelfDirection(steve);
+        this.skillUse = new SkillUse(steve);
         this.failureTracker = new FailureTracker(SteveConfig.AUTONOMY_MAX_REPEATED_FAILURE_FINGERPRINT.get());
         this.observationService = new ObservationService(SteveConfig.AUTONOMY_PERCEPTION_INTERVAL_TICKS.get());
         this.nextThinkTick = 0L;
@@ -91,10 +104,12 @@ public final class AutonomyController {
         if (!SteveConfig.AUTONOMY_ENABLED.get() || mode == AutonomyMode.OFF) return;
 
         restorePersistedGoal(now);
+        leaveUnusedShelter();
 
         if (stoppedLatch || stateMachine.getCurrentState() == AgentState.PAUSED) {
             return;
         }
+        if (mode == AutonomyMode.PROACTIVE) steve.getMemory().getLife().countTick(activeGoal == null);
 
         if (planningFuture != null) {
             if (planningFuture.isDone()) {
@@ -134,13 +149,12 @@ public final class AutonomyController {
         if (activeGoal == null) {
             activeGoal = goalQueue.pollNext();
             if (activeGoal == null) {
-                maybeCreateProactiveGoal(now, mode);
+                if (mode == AutonomyMode.PROACTIVE) maybeCreateOwnGoal(now);
                 return;
             }
             SteveMemory memory = steve.getMemory();
             memory.setActiveGoal(activeGoal);
             applyControllerIdentity(activeGoal);
-            idleTicks = 0;
             moveTo(AgentState.OBSERVING, "goal activated");
             sendFeedback("Starting: " + activeGoal.getDescription(), now);
         }
@@ -193,6 +207,8 @@ public final class AutonomyController {
         executor.setControllingPlayerUuid(controllerUuid);
         invalidResponseAttempts = 0;
         UUID interruptedGoal = null;
+        // Needs are measured again afterwards, so there is nothing to come back to.
+        if (SelfDirection.owns(activeGoal)) dropOwnGoal(now);
         if (activeGoal != null && !activeGoal.isTerminal()) {
             interruptedGoal = activeGoal.getId();
             steve.getMemory().rememberGoal(activeGoal);
@@ -201,26 +217,11 @@ public final class AutonomyController {
             executor.stopAutonomousExecution();
         }
 
-        localSequence = null;
         AgentGoal goal = AgentGoal.create(description, GoalOrigin.USER,
             GoalPriority.USER_INTERRUPT,
             null, now, configuredGoalBudget());
-        var sequence = localGoalPlanner.parseSequence(description, item -> {
-            var id = net.minecraft.resources.Identifier.tryParse(item);
-            return id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(id)
-                && com.steve.ai.util.ModApi.item(id) != net.minecraft.world.item.Items.AIR;
-        });
-        if (sequence.isPresent() && sequence.get().size() == 2
-                && sequence.get().stream().noneMatch(LocalGoalPlanner.Request::isBuild)) {
-            localSequence = sequence.get();
-            goal.putMetadata("localCompound", true);
-            goal.putMetadata("localTotalSteps", 2);
-            goal.putMetadata("localCompletedSteps", 0);
-            goal.setConstraints(GoalConstraints.forItem(localSequence.get(0).item(), localSequence.get(0).quantity()));
-        } else {
-            goal.setConstraints(parseLocalRequest(description).map(request -> GoalConstraints.forItem(request.item(), request.quantity()))
-                .orElseGet(() -> GoalConstraints.fromDescription(description)));
-        }
+        understand(goal);
+        skillUse.follow(goal);
         if (controllerUuid != null) goal.putMetadata("controllerUuid", controllerUuid.toString());
         if (interruptedGoal != null) goal.putMetadata("interruptedGoalId", interruptedGoal.toString());
         goalQueue.enqueue(goal);
@@ -239,6 +240,26 @@ public final class AutonomyController {
         moveTo(AgentState.OBSERVING, "new user goal");
         sendFeedback("Starting: " + description, now);
         return goal;
+    }
+
+    /** Reads what can be verified about an order, such as the item and its quantity. */
+    private void understand(AgentGoal goal) {
+        localSequence = null;
+        var sequence = localGoalPlanner.parseSequence(goal.getDescription(), item -> {
+            var id = net.minecraft.resources.Identifier.tryParse(item);
+            return id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(id)
+                && com.steve.ai.util.ModApi.item(id) != net.minecraft.world.item.Items.AIR;
+        });
+        if (sequence.isPresent() && sequence.get().size() == 2
+                && sequence.get().stream().noneMatch(LocalGoalPlanner.Request::isBuild)) {
+            localSequence = sequence.get();
+            goal.putMetadata("localCompound", true);
+            goal.putMetadata("localTotalSteps", 2);
+            goal.putMetadata("localCompletedSteps", 0);
+            goal.setConstraints(GoalConstraints.forItem(localSequence.get(0).item(), localSequence.get(0).quantity()));
+        } else {
+            goal.setConstraints(constraintsFrom(goal.getDescription()));
+        }
     }
 
     /** Absolute stop. A stopped goal is cancelled and never automatically resumed. */
@@ -343,6 +364,8 @@ public final class AutonomyController {
             + ", queued=" + goalQueue.size()
             + ", replans=" + getReplansUsed()
             + ", llmCalls=" + getLlmCallsUsed()
+            + (getMode() == AutonomyMode.PROACTIVE
+                ? ", needs=[" + NeedScores.of(NeedSensor.read(steve)).summary() + "]" : "")
             + ", lastFailure=" + lastFailure;
     }
 
@@ -358,6 +381,12 @@ public final class AutonomyController {
         for (AgentGoal paused : goalQueue.getPausedGoals()) {
             memory.rememberGoal(paused);
         }
+    }
+
+    /** Drops what only makes sense for this body and saves the rest for the next one. */
+    public void prepareForDeath() {
+        if (SelfDirection.owns(activeGoal)) dropOwnGoal(currentTick());
+        shutdown();
     }
 
     public void shutdown() {
@@ -419,7 +448,11 @@ public final class AutonomyController {
 
     private void startPlanning(long now) {
         if (planningFuture != null || activeGoal == null) return;
-        if (createLocalPlan(now)) return;
+        if (SelfDirection.owns(activeGoal)) {
+            planOwnGoal(now);
+            return;
+        }
+        if (createLocalPlan(now) || createSkillPlan(now)) return;
         if (!activeGoal.getBudget().canCallLlm()
                 || activeGoal.getBudget().getLlmCalls() >= SteveConfig.AUTONOMY_MAX_LLM_CALLS_PER_GOAL.get()) {
             blockGoal("No supported local plan; LLM call budget exhausted", now);
@@ -453,7 +486,13 @@ public final class AutonomyController {
             SteveConfig.AUTONOMY_MAX_LLM_CALLS_PER_GOAL.get() - activeGoal.getBudget().getLlmCalls(),
             SteveConfig.AUTONOMY_MAX_REPLANS_PER_GOAL.get() - activeGoal.getReplanCount());
 
+        if (getMode() == AutonomyMode.PROACTIVE && !memory.getNeeds().tryUseLlmCall(gameDay(),
+                SteveConfig.AUTONOMY_MAX_LLM_CALLS_PER_DAY.get())) {
+            blockGoal("Daily LLM call budget exhausted", now);
+            return;
+        }
         activeGoal.getBudget().recordLlmCall();
+        memory.getLife().countLlmCall();
         planningRequestGeneration = planningGeneration;
         planningGoalId = activeGoal.getId();
         moveTo(AgentState.PLANNING, "request bounded horizon");
@@ -463,6 +502,131 @@ public final class AutonomyController {
             planningFuture = CompletableFuture.completedFuture(null);
         }
         nextThinkTick = now + SteveConfig.AUTONOMY_THINK_COOLDOWN_TICKS.get();
+    }
+
+    private Plan newPlan(long now) {
+        return new Plan(activeGoal.getId(), activeGoal.getDescription(),
+            executor.getControllingPlayerUuid(), steve.getUUID(),
+            SteveConfig.AUTONOMY_MAX_RETRIES_PER_STEP.get(),
+            SteveConfig.AUTONOMY_MAX_REPLANS_PER_GOAL.get(),
+            SteveConfig.AUTONOMY_MAX_LLM_CALLS_PER_GOAL.get(), 0, now);
+    }
+
+    /** Reuses a plan that worked before for the same goal. Its tasks are checked like new ones. */
+    private boolean createSkillPlan(long now) {
+        List<Task> steps = skillUse.recall(activeGoal);
+        if (steps.isEmpty() || !originAllowsTasks(activeGoal, steps)) return false;
+        Plan plan = newPlan(now);
+        plan.loadHorizon(steps, "Known way: " + activeGoal.getDescription(), "learned skill", now);
+        setCurrentPlan(plan);
+        executor.acceptAutonomousPlan(plan);
+        moveTo(AgentState.EXECUTING, "learned skill accepted");
+        sendFeedback("I know how to do this: " + activeGoal.getDescription(), now);
+        return true;
+    }
+
+    // ── Self-direction ──────────────────────────────────────────────
+
+    /** Plans the next short horizon of a self-created goal. Never falls back to the LLM. */
+    private void planOwnGoal(long now) {
+        SelfDirection.Step step = selfDirection.next(activeGoal, now);
+        switch (step.verdict()) {
+            case DONE -> completeGoal(step.reason(), now);
+            case STUCK -> blockGoal(step.reason(), now);
+            case DROP -> dropOwnGoal(now);
+            case ACT -> {
+                if (!originAllowsTasks(activeGoal, step.tasks())) {
+                    blockGoal("The server does not let me do that on my own", now);
+                    return;
+                }
+                Plan plan = newPlan(now);
+                plan.loadHorizon(step.tasks(), "Local plan: " + activeGoal.getDescription(), "own initiative", now);
+                setCurrentPlan(plan);
+                executor.acceptAutonomousPlan(plan);
+                moveTo(AgentState.EXECUTING, "own plan accepted");
+            }
+        }
+    }
+
+    private void maybeCreateOwnGoal(long now) {
+        if ((localTick + steve.getId()) % SteveConfig.NEED_INTERVAL_TICKS.get() != 0) return;
+        NeedsMemory memory = steve.getMemory().getNeeds();
+        if (!memory.hasHomeIn(dimension())) memory.setHome(steve.blockPosition(), dimension());
+        AgentGoal goal = selfDirection.propose(now, configuredGoalBudget());
+        if (goal == null) return;
+        failureTracker.clear();
+        if (goal.getOrigin() == GoalOrigin.USER) understand(goal);
+        goalQueue.enqueue(goal);
+    }
+
+    /** Ends a self-created goal without a verdict, because something more important came up. */
+    private void dropOwnGoal(long now) {
+        activeGoal.cancel(now);
+        goalQueue.cancel(activeGoal.getId(), now);
+        steve.getMemory().removeGoal(activeGoal.getId());
+        steve.getMemory().clearActiveGoal();
+        executor.stopAutonomousExecution();
+        setCurrentPlan(null);
+        pendingRecovery = null;
+        activeGoal = null;
+        moveTo(AgentState.IDLE, "own goal dropped");
+    }
+
+    /** Frees Steve from walls that outlived their goal, for example after a restart. */
+    private void leaveUnusedShelter() {
+        if (steve.getMemory().getNeeds().hasShelter() && !executor.isRunning("shelter")
+                && NeedGoal.needOf(activeGoal) != Need.SHELTER) Shelter.open(steve);
+    }
+
+    /** A reaction needs the body now. The goal stays active and is planned again afterwards. */
+    void interruptForReflex() {
+        if (!executor.hasPendingAutonomousTasks()) return;
+        executor.stopAutonomousExecution();
+        setCurrentPlan(null);
+        nextThinkTick = currentTick();
+        skillUse.interrupted(activeGoal);
+        moveTo(AgentState.OBSERVING, "interrupted by a reflex");
+    }
+
+    /** True while Steve works on something nobody ordered. */
+    public boolean isSelfDirected() {
+        return activeGoal != null
+            && (activeGoal.getOrigin() == GoalOrigin.AUTONOMOUS || activeGoal.getOrigin() == GoalOrigin.MAINTENANCE);
+    }
+
+    /** On his own initiative Steve takes only natural blocks near home. Orders are not restricted here. */
+    public boolean mayTake(BlockPos position) {
+        return mayDig(position) && !(isSelfDirected() && (steve.getMemory().getNeeds().isUnreachable(position)
+            || !Approach.isWithinReach(steve.level(), position)));
+    }
+
+    /** Like {@link #mayTake}, for blocks that are merely in the way. */
+    public boolean mayDig(BlockPos position) {
+        return !isSelfDirected() || !(steve.level() instanceof ServerLevel level)
+            || NeedSensor.mayTake(steve, level, position);
+    }
+
+    /** On his own initiative Steve hunts only wild food animals near home. */
+    public boolean mayAttack(LivingEntity entity) {
+        return !isSelfDirected() || !(steve.level() instanceof ServerLevel level)
+            || NeedSensor.mayHunt(steve, level, entity);
+    }
+
+    /** Applies a player's choice of mode. PROACTIVE makes the current position home. */
+    public void setMode(AutonomyMode mode) {
+        steve.getMemory().setAutonomyModeOverride(mode);
+        if (mode == AutonomyMode.PROACTIVE) {
+            stoppedLatch = false;
+            selfDirection.forgetFailures();
+            steve.getMemory().getNeeds().setHome(steve.blockPosition(), dimension());
+        } else if (SelfDirection.owns(activeGoal)) {
+            dropOwnGoal(currentTick());
+        }
+        if (mode == AutonomyMode.OFF) executor.stopAutonomousExecution();
+    }
+
+    private long gameDay() {
+        return steve.level().getGameTime() / 24_000L;
     }
 
     private boolean createLocalPlan(long now) {
@@ -490,11 +654,7 @@ public final class AutonomyController {
                 blockGoal("The goal origin is not authorized for the requested action", now);
                 return true;
             }
-            Plan buildPlan = new Plan(activeGoal.getId(), activeGoal.getDescription(),
-                executor.getControllingPlayerUuid(), steve.getUUID(),
-                SteveConfig.AUTONOMY_MAX_RETRIES_PER_STEP.get(),
-                SteveConfig.AUTONOMY_MAX_REPLANS_PER_GOAL.get(),
-                SteveConfig.AUTONOMY_MAX_LLM_CALLS_PER_GOAL.get(), 0, now);
+            Plan buildPlan = newPlan(now);
             buildPlan.loadHorizon(List.of(buildTask), "Local plan: " + activeGoal.getDescription(),
                 "verified structure command", now);
             setCurrentPlan(buildPlan);
@@ -519,11 +679,7 @@ public final class AutonomyController {
             completeGoal("Inventory quantity verified before planning", now);
             return true;
         }
-        Plan currentPlan = new Plan(activeGoal.getId(), activeGoal.getDescription(),
-            executor.getControllingPlayerUuid(), steve.getUUID(),
-            SteveConfig.AUTONOMY_MAX_RETRIES_PER_STEP.get(),
-            SteveConfig.AUTONOMY_MAX_REPLANS_PER_GOAL.get(),
-            SteveConfig.AUTONOMY_MAX_LLM_CALLS_PER_GOAL.get(), 0, now);
+        Plan currentPlan = newPlan(now);
         currentPlan.loadHorizon(horizon, "Local plan: " + activeGoal.getDescription(),
             "verified item and inventory deficit", now);
         setCurrentPlan(currentPlan);
@@ -542,9 +698,11 @@ public final class AutonomyController {
         });
     }
 
-    private GoalConstraints prerequisiteConstraints(String description) {
+    private GoalConstraints constraintsFrom(String description) {
         return parseLocalRequest(description)
-            .map(request -> GoalConstraints.forItem(request.item(), request.quantity()))
+            // A structure is not an item, so there is no inventory quantity to verify.
+            .map(request -> request.isBuild() ? GoalConstraints.empty()
+                : GoalConstraints.forItem(request.item(), request.quantity()))
             .orElseGet(() -> GoalConstraints.fromDescription(description));
     }
 
@@ -607,11 +765,7 @@ public final class AutonomyController {
             return;
         }
 
-        Plan currentPlan = new Plan(activeGoal.getId(), activeGoal.getDescription(),
-            executor.getControllingPlayerUuid(), steve.getUUID(),
-            SteveConfig.AUTONOMY_MAX_RETRIES_PER_STEP.get(),
-            SteveConfig.AUTONOMY_MAX_REPLANS_PER_GOAL.get(),
-            SteveConfig.AUTONOMY_MAX_LLM_CALLS_PER_GOAL.get(), 0, now);
+        Plan currentPlan = newPlan(now);
         currentPlan.loadHorizon(response.getTasks(), response.getSummary(), "new observation", now);
         setCurrentPlan(currentPlan);
         executor.acceptAutonomousPlan(currentPlan);
@@ -631,10 +785,8 @@ public final class AutonomyController {
                         "equip_item", "withdraw_item", "pickup_item", "local" -> true;
                     default -> false;
                 };
-                case MAINTENANCE, AUTONOMOUS -> switch (action) {
-                    case "deposit_item", "inspect_inventory", "equip_item", "withdraw_item", "follow" -> true;
-                    default -> false;
-                };
+                case MAINTENANCE, AUTONOMOUS ->
+                    AutonomousActions.parse(SteveConfig.AUTONOMOUS_ACTIONS.get()).contains(action);
                 default -> true;
             };
             if (!allowed) return false;
@@ -654,6 +806,8 @@ public final class AutonomyController {
 
         if (completion.result().isSuccess()) {
             activeGoal.getBudget().recordProgress();
+            if (SelfDirection.owns(activeGoal)) selfDirection.onTaskDone(activeGoal, completion.task());
+            skillUse.succeeded(activeGoal, completion.task());
             Object actionType = completion.result().getObservation("actionType");
             Object killedValue = completion.result().getObservation("targetsKilled");
             if ("combat".equals(actionType) && killedValue instanceof Number killed
@@ -705,11 +859,26 @@ public final class AutonomyController {
         moveTo(AgentState.RECOVERING, "action result requires evaluation");
         pendingRecovery = recoveryEngine.decide(activeGoal, completion.task(), completion.result(),
             failureTracker, steve.blockPosition());
-        sendFailureFeedback(completion.result(), now);
+        skillUse.failed(activeGoal);
+        if (!SelfDirection.owns(activeGoal)) {
+            sendFailureFeedback(completion.result(), now);
+        } else {
+            selfDirection.onTaskFailed(activeGoal, completion.task(), completion.result());
+            // The local planners derive prerequisites themselves; every failure just means looking again.
+            // Trying five different trees is not the same failure five times; the budget below ends it.
+            if (!isRefusal(completion.result())) {
+                pendingRecovery = RecoveryDecision.replan(completion.result().getMessage(), Map.of());
+            }
+        }
         if (activeGoal.getBudget().getConsecutiveFailures()
                 >= SteveConfig.AUTONOMY_MAX_CONSECUTIVE_FAILURES.get()) {
             pendingRecovery = RecoveryDecision.blocked("Consecutive failure budget exhausted");
         }
+    }
+
+    private static boolean isRefusal(ActionResult result) {
+        return ActionResult.ERROR_VALIDATION.equals(result.getErrorCode())
+            || ActionResult.ERROR_PERMISSION_DENIED.equals(result.getErrorCode());
     }
 
     private void evaluateGoal(long now) {
@@ -719,6 +888,7 @@ public final class AutonomyController {
             completeGoal(evaluation.reason(), now);
             return;
         }
+        skillUse.failed(activeGoal);
         moveTo(AgentState.OBSERVING, "goal remains incomplete");
         observationService.clear();
         nextThinkTick = now;
@@ -735,11 +905,7 @@ public final class AutonomyController {
                     moveTo(AgentState.OBSERVING, "retry lacks a task");
                     return;
                 }
-                Plan retryPlan = new Plan(activeGoal.getId(), activeGoal.getDescription(),
-                    executor.getControllingPlayerUuid(), steve.getUUID(),
-                    SteveConfig.AUTONOMY_MAX_RETRIES_PER_STEP.get(),
-                    SteveConfig.AUTONOMY_MAX_REPLANS_PER_GOAL.get(),
-                    SteveConfig.AUTONOMY_MAX_LLM_CALLS_PER_GOAL.get(), 0, now);
+                Plan retryPlan = newPlan(now);
                 retryPlan.loadHorizon(List.of(decision.retryTask()), "Retrying with the same bounded task", "deterministic recovery", now);
                 setCurrentPlan(retryPlan);
                 executor.acceptAutonomousPlan(retryPlan);
@@ -791,13 +957,16 @@ public final class AutonomyController {
             description = request.action() + " " + total + " " + request.item();
         }
         description = refinePrerequisite(description);
+        Object missing = lastActionResult == null ? null : lastActionResult.getObservation("missing_item");
+        if (missing != null) parent.putMetadata(RetryPolicy.MISSING_ITEM, missing);
+        skillUse.forget();
         steve.getMemory().rememberGoal(parent);
         goalQueue.pauseActive(now);
         parent.pause(now);
         executor.stopAutonomousExecution();
         AgentGoal prerequisite = AgentGoal.create(description, GoalOrigin.PREREQUISITE,
             GoalPriority.PREREQUISITE, parent.getId(), now, configuredGoalBudget());
-        prerequisite.setConstraints(prerequisiteConstraints(description));
+        prerequisite.setConstraints(constraintsFrom(description));
         prerequisite.putMetadata("parentDescription", parent.getDescription());
         prerequisite.putMetadata("prerequisiteDepth", depth + 1);
         Object controllerUuid = parent.getMetadata().get("controllerUuid");
@@ -817,7 +986,7 @@ public final class AutonomyController {
                 || !description.toLowerCase(java.util.Locale.ROOT).startsWith("gather ")) {
             return description;
         }
-        GoalConstraints constraints = prerequisiteConstraints(description);
+        GoalConstraints constraints = constraintsFrom(description);
         String item = constraints.targetItem();
         if (item.isBlank() || level.getServer() == null) return description;
         String normalized = item.contains(":") ? item : "minecraft:" + item;
@@ -840,6 +1009,9 @@ public final class AutonomyController {
         String description = activeGoal.getDescription();
         UUID completedId = activeGoal.getId();
         activeGoal.complete(now);
+        if (SelfDirection.owns(activeGoal)) selfDirection.onCompleted(activeGoal);
+        skillUse.completed(activeGoal);
+        steve.getMemory().getLife().countGoal(true);
         steve.getMemory().removeGoal(completedId);
         steve.getMemory().recordGoalOutcome(activeGoal, "completed: " + reason, now);
         steve.getMemory().clearActiveGoal();
@@ -860,7 +1032,17 @@ public final class AutonomyController {
         if (activeGoal == null) return;
         activeGoal.block(reason, now);
         lastFailure = reason;
-        steve.getMemory().rememberGoal(activeGoal);
+        steve.getMemory().getLife().countGoal(false);
+        if (SelfDirection.owns(activeGoal)) {
+            // It comes back by itself; keeping the goal would only crowd out the player's goals.
+            selfDirection.onBlocked(activeGoal, now);
+            goalQueue.cancel(activeGoal.getId(), now);
+            steve.getMemory().removeGoal(activeGoal.getId());
+        } else {
+            RetryPolicy.markBlocked(activeGoal, steve.level().getGameTime());
+            goalQueue.remove(activeGoal.getId());
+            steve.getMemory().rememberGoal(activeGoal);
+        }
         steve.getMemory().recordGoalOutcome(activeGoal, "blocked: " + reason, now);
         UUID parentId = activeGoal.getParentGoalId();
         if (parentId != null) {
@@ -868,6 +1050,8 @@ public final class AutonomyController {
             if (parent != null && !parent.isTerminal()) {
                 String parentReason = "Prerequisite blocked: " + reason;
                 parent.block(parentReason, now);
+                RetryPolicy.markBlocked(parent, steve.level().getGameTime());
+                goalQueue.remove(parentId);
                 steve.getMemory().rememberGoal(parent);
                 steve.getMemory().recordGoalOutcome(parent, "blocked: " + parentReason, now);
             }
@@ -878,16 +1062,6 @@ public final class AutonomyController {
         sendFeedback("I couldn't continue safely: " + reason, now);
         activeGoal = null;
         moveTo(AgentState.BLOCKED, reason);
-    }
-
-    private void maybeCreateProactiveGoal(long now, AutonomyMode mode) {
-        idleTicks++;
-        if (mode != AutonomyMode.PROACTIVE || !SteveConfig.AUTONOMY_PROACTIVE_MAINTENANCE.get()
-                || idleTicks < SteveConfig.AUTONOMY_IDLE_THINK_INTERVAL.get()) return;
-        idleTicks = 0;
-        AgentGoal maintenance = AgentGoal.create("Deposit excess inventory into an authorized nearby container",
-            GoalOrigin.MAINTENANCE, GoalPriority.MAINTENANCE, null, now, configuredGoalBudget());
-        goalQueue.enqueue(maintenance);
     }
 
     private void sendFailureFeedback(ActionResult result, long now) {

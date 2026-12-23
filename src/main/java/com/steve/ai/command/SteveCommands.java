@@ -4,18 +4,25 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.steve.ai.SteveMod;
+import com.steve.ai.autonomy.AutonomyMode;
+import com.steve.ai.autonomy.life.LifeKeeper;
+import com.steve.ai.autonomy.life.LifeRecord;
 import com.steve.ai.config.SteveConfig;
 import com.steve.ai.entity.SteveEntity;
 import com.steve.ai.entity.SteveManager;
 import com.steve.ai.plugin.PluginManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public class SteveCommands {
     
@@ -47,6 +54,13 @@ public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
             .then(Commands.literal("resume")
                 .then(Commands.argument("name", StringArgumentType.string())
                     .executes(SteveCommands::resumeSteve)))
+            .then(Commands.literal("mode")
+                .then(Commands.argument("name", StringArgumentType.string())
+                    .then(Commands.argument("mode", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                            Arrays.stream(AutonomyMode.values()).map(mode -> mode.name().toLowerCase(Locale.ROOT)),
+                            builder))
+                        .executes(SteveCommands::setMode))))
             .then(Commands.literal("tell")
                 .then(Commands.argument("name", StringArgumentType.string())
                     .then(Commands.argument("command", StringArgumentType.greedyString())
@@ -55,6 +69,9 @@ public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
                 .then(Commands.argument("name", StringArgumentType.string())
                     .then(Commands.argument("command", StringArgumentType.greedyString())
                         .executes(SteveCommands::tellSteve))))
+            .then(Commands.literal("report")
+                .then(Commands.argument("name", StringArgumentType.string())
+                    .executes(SteveCommands::reportLife)))
             .then(Commands.literal("status")
                 .executes(SteveCommands::showStatus)
                 .then(Commands.argument("name", StringArgumentType.string())
@@ -152,6 +169,11 @@ public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         SteveManager manager = SteveMod.getSteveManager();
         SteveEntity steve = manager.getSteve(name);
         if (steve == null) {
+            // A dead Steve has no body to check ownership on, so only administrators may cancel his return.
+            if (isAdmin(source) && LifeKeeper.of(source.getServer()).forgetDead(name)) {
+                source.sendSuccess(() -> Component.literal(name + " will not come back"), false);
+                return 1;
+            }
             source.sendFailure(Component.literal("Steve not found: " + name));
             return 0;
         }
@@ -221,6 +243,30 @@ public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         return 1;
     }
 
+    private static int setMode(CommandContext<CommandSourceStack> context) {
+        String name = StringArgumentType.getString(context, "name");
+        CommandSourceStack source = context.getSource();
+        SteveEntity steve = SteveMod.getSteveManager().getSteve(name);
+        if (steve == null) {
+            source.sendFailure(Component.literal("Steve not found: " + name));
+            return 0;
+        }
+        if (!canControl(source, steve)) return 0;
+        AutonomyMode mode = AutonomyMode.tryParse(StringArgumentType.getString(context, "mode"));
+        if (mode == null) {
+            source.sendFailure(Component.literal("Unknown mode. Use off, goal_driven or proactive."));
+            return 0;
+        }
+        if (!SteveConfig.AUTONOMY_ENABLED.get()) {
+            source.sendFailure(Component.literal("Autonomy is disabled in the server config."));
+            return 0;
+        }
+        steve.getAutonomyController().setMode(mode);
+        source.sendSuccess(() -> Component.literal(name + " is now " + mode.name().toLowerCase(Locale.ROOT)
+            + (mode == AutonomyMode.PROACTIVE ? ". Home is here." : ".")), false);
+        return 1;
+    }
+
     private static int tellSteve(CommandContext<CommandSourceStack> context) {
         String name = StringArgumentType.getString(context, "name");
         String command = StringArgumentType.getString(context, "command");
@@ -255,6 +301,23 @@ public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         if (!canControl(context.getSource(), steve)) return 0;
         context.getSource().sendSuccess(() -> Component.literal(
             "§e" + steve.getSteveName() + "§f " + steve.getAutonomyController().getStatusSummary()), false);
+        return 1;
+    }
+
+    /** /steve report <name> - what a Steve has been through so far, also while he is dead. */
+    private static int reportLife(CommandContext<CommandSourceStack> context) {
+        String name = StringArgumentType.getString(context, "name");
+        CommandSourceStack source = context.getSource();
+        SteveEntity steve = SteveMod.getSteveManager().getSteve(name);
+        if (steve != null && !canControl(source, steve)) return 0;
+        LifeRecord life = steve != null ? steve.getMemory().getLife()
+            : isAdmin(source) ? LifeKeeper.of(source.getServer()).findDead(name) : null;
+        if (life == null) {
+            source.sendFailure(Component.literal("Steve not found: " + name));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal(name + (steve == null ? " (dead): " : ": ") + life.summary()
+            + "\n" + life.getAdvancements().stream().sorted().collect(Collectors.joining(", "))), false);
         return 1;
     }
 

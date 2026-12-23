@@ -51,9 +51,46 @@
     maxLlmCallsPerGoal = 12
     maxConsecutiveFailures = 5
     maxRepeatedFailureFingerprint = 2
-    idleThinkInterval = 1200
     perceptionIntervalTicks = 20
-    proactiveMaintenance = false
+
+    # How far Steve can find resources in loaded chunks, and how many blocks he reads per tick
+    searchRadius = 32
+    searchBlocksPerTick = 4096
+
+    # PROACTIVE mode only: Steve looks after his health, food, shelter, tools and space.
+    # A need below needLow (0-100) becomes a goal, which is done at needHigh.
+    needIntervalTicks = 100
+    needLow = 40
+    needHigh = 70
+    # Ticks before he tries again to satisfy a need that he had to give up on
+    needRetryTicks = 2400
+    # How far from home he may gather, hunt and explore on his own
+    autonomyRadius = 128
+    # LLM calls of one PROACTIVE Steve per game day, across all goals
+    maxLlmCallsPerDay = 24
+    # Actions he may start on his own. The LLM cannot change this list.
+    autonomousActions = "pathfind,search_resource,gather,mine,craft,smelt,attack,pickup_item,consume_item,equip_item,withdraw_item,deposit_item,place,shelter,inspect_inventory,follow,prospect,surface"
+
+    # A PROACTIVE Steve keeps working without players: chunks that stay loaded around him, and for how many Steves
+    anchorRadius = 4
+    maxAnchoredSteves = 4
+    # An order that could not be carried out is tried again, or as soon as the missing item is there
+    blockedRetryTicks = 2400
+    maxBlockedRetries = 3
+    # He comes back home after death and fetches his things
+    respawn = true
+    respawnDelayTicks = 600
+    maxDeathsPerDay = 3
+    # With all needs satisfied he works his way up the advancements that ask for items
+    advancementLadder = true
+    # Ways of working that he remembers after three successes; shared by all Steves
+    maxSkills = 64
+
+    # Reflexes work in GOAL_DRIVEN and PROACTIVE mode: flee, fight back and eat without a plan
+    reflexes = true
+    reflexIntervalTicks = 10
+    fleeHealth = 6
+    eatHealth = 14
 
 [behavior]
     # Ticks between action checks (20 ticks = 1 second)

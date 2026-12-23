@@ -64,7 +64,7 @@ jobs:
             tag_name="${{ inputs.tag_name }}"
           fi
           ./gradlew :neoforge:runGameTestServer --stacktrace -Pmod_version="${tag_name#v}" | tee neoforge-gametest.log
-          grep -F "GAME TESTS COMPLETE" neoforge-gametest.log
+          grep -E "All [1-9][0-9]+ required tests passed" neoforge-gametest.log
           grep -F "Plugin loading complete: 1 plugins loaded" neoforge-gametest.log
 
       - name: Resolve release metadata

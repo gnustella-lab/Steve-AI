@@ -60,7 +60,8 @@ public class GatherResourceAction extends BaseAction {
         return "Gather " + requestedQuantity + " " + resource;
     }
 
-    private String normalizeResource(String resource) {
+    /** Maps what players ask for to the block that yields it, such as raw iron to iron ore. */
+    static String normalizeResource(String resource) {
         if (resource == null || resource.isBlank()) return "";
         String normalized = resource.trim().toLowerCase(Locale.ROOT).replace(' ', '_');
         String namespace = normalized.contains(":")

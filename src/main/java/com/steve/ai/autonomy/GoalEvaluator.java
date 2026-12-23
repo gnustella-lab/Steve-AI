@@ -1,6 +1,10 @@
 package com.steve.ai.autonomy;
 
 import com.steve.ai.action.ActionResult;
+import com.steve.ai.autonomy.needs.Need;
+import com.steve.ai.autonomy.needs.NeedGoal;
+import com.steve.ai.autonomy.needs.NeedScores;
+import com.steve.ai.autonomy.needs.NeedSensor;
 import com.steve.ai.entity.SteveEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,6 +28,7 @@ public final class GoalEvaluator {
     public Evaluation evaluate(AgentGoal goal, SteveEntity steve, BlockPos position,
             ActionResult lastResult, boolean planExhausted) {
         if (steve == null) return evaluate(goal, Map.of(), position, lastResult, planExhausted);
+        if (NeedGoal.needOf(goal) != null) return evaluateNeed(goal, NeedScores.of(NeedSensor.read(steve)));
         GoalConstraints constraints = goal == null ? GoalConstraints.empty() : goal.getConstraints();
         if (constraints.targetItem().isBlank()) {
             return evaluate(goal, Map.of(), position, lastResult, planExhausted);
@@ -32,6 +37,15 @@ public final class GoalEvaluator {
         if (item == Items.AIR) return new Evaluation(Status.UNKNOWN, "Target item is not registered", false);
         return evaluate(goal, Map.of(constraints.targetItem(), steve.getSteveInventory().count(item)),
             position, lastResult, planExhausted);
+    }
+
+    /** A self-created goal is done when its bar reached the target, whatever the last action was. */
+    public static Evaluation evaluateNeed(AgentGoal goal, NeedScores scores) {
+        Need need = NeedGoal.needOf(goal);
+        int score = scores.get(need);
+        int target = NeedGoal.targetOf(goal);
+        return new Evaluation(score >= target ? Status.COMPLETE : Status.IN_PROGRESS,
+            need.name().toLowerCase(java.util.Locale.ROOT) + " is " + score + " of " + target, true);
     }
 
     public Evaluation evaluate(AgentGoal goal, Map<String, Integer> inventoryCounts,

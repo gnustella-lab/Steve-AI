@@ -22,8 +22,10 @@ import java.util.List;
  */
 public class PickupItemAction extends BaseAction {
     private String itemName;
+    private Item targetItem;
     private int quantity;
     private int pickedUp;
+    private int carriedBefore;
     private int ticksRunning;
     private static final int MAX_TICKS = 200;
 
@@ -42,6 +44,12 @@ public class PickupItemAction extends BaseAction {
             result = ActionResult.failure(ActionResult.ERROR_VALIDATION, "Missing item parameter").build();
             return;
         }
+        targetItem = parseItem(itemName);
+        if (targetItem == Items.AIR) {
+            result = ActionResult.failure(ActionResult.ERROR_VALIDATION, "Unknown item: " + itemName).build();
+            return;
+        }
+        carriedBefore = steve.getSteveInventory().count(targetItem);
     }
 
     @Override
@@ -52,14 +60,10 @@ public class PickupItemAction extends BaseAction {
             return;
         }
 
+        // Steve also collects items by walking over them, so count what arrived, not what we moved.
+        pickedUp = steve.getSteveInventory().count(targetItem) - carriedBefore;
         if (pickedUp >= quantity) {
             result = ActionResult.success("Picked up " + pickedUp + " " + itemName).build();
-            return;
-        }
-
-        Item targetItem = parseItem(itemName);
-        if (targetItem == Items.AIR) {
-            result = ActionResult.failure(ActionResult.ERROR_VALIDATION, "Unknown item: " + itemName).build();
             return;
         }
 
@@ -92,7 +96,6 @@ public class PickupItemAction extends BaseAction {
 
         ItemStack remainder = steve.getSteveInventory().insert(offered);
         int accepted = toTake - remainder.getCount();
-        pickedUp += accepted;
 
         if (accepted > 0) {
             itemEntity.getItem().shrink(accepted);

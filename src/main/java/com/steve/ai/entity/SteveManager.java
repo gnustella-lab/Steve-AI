@@ -2,6 +2,7 @@ package com.steve.ai.entity;
 
 import com.steve.ai.SteveMod;
 import com.steve.ai.action.ResourceReservationBoard;
+import com.steve.ai.autonomy.life.LifeKeeper;
 import com.steve.ai.config.SteveConfig;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -85,6 +86,7 @@ public class SteveManager {
         activeSteves.remove(normalizedName, steve);
         stevesByUUID.remove(steve.getUUID(), steve);
         ResourceReservationBoard.getInstance().releaseAll(steve.getUUID());
+        if (steve.level() instanceof ServerLevel level) LifeKeeper.of(level.getServer()).forget(steve.getUUID());
         steve.discard();
         return true;
     }

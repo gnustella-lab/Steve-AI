@@ -126,6 +126,8 @@ HTTP remains asynchronous. World, inventory, navigation, entity, and NBT mutatio
 - **AutonomyController**: Goal queue, observe/plan/act/evaluate/recover loop, asynchronous planning, interruption semantics, prerequisites, and budgets.
 - **AutonomyMode**: `OFF`, `GOAL_DRIVEN`, and `PROACTIVE`.
 - **RecoveryEngine / FailureTracker**: Deterministic recovery and repeated-strategy protection.
+- **Needs** (`needs`): Scores survival needs from the server world and plans the next step for each without an LLM.
+- **ReflexController**: Flees, fights back, and eats before the executive gets its turn.
 - **GoalEvaluator**: Conservative verification of inventory, delivery, position, and completed horizons.
 
 **Code Execution** (`com.steve.ai.execution`)
@@ -285,9 +287,19 @@ maxRetriesPerStep = 3
 maxLlmCallsPerGoal = 12
 maxConsecutiveFailures = 5
 maxRepeatedFailureFingerprint = 2
-idleThinkInterval = 1200
 perceptionIntervalTicks = 20
-proactiveMaintenance = false
+maxLlmCallsPerDay = 24   # PROACTIVE only, per Steve
+searchRadius = 32
+searchBlocksPerTick = 4096
+needIntervalTicks = 100  # PROACTIVE only, like the other need* keys
+needLow = 40
+needHigh = 70
+needRetryTicks = 2400
+autonomyRadius = 128
+reflexes = true
+reflexIntervalTicks = 10
+fleeHealth = 6
+eatHealth = 14
 
 [behavior]
 enableChatResponses = true
@@ -313,9 +325,48 @@ Useful commands:
 /steve pause <name>
 /steve resume <name>
 /steve stop <name>              # absolute cancellation, no automatic resume
+/steve mode <name> <off|goal_driven|proactive>
+/steve report <name>            # days lived, deaths, LLM calls, goals, idle time, advancements
 ```
 
-`OFF` preserves the legacy command-to-plan path. `GOAL_DRIVEN` is the safe default for explicit user goals. `PROACTIVE` is opt-in and currently limited to configured maintenance heuristics.
+`OFF` preserves the legacy command-to-plan path. `GOAL_DRIVEN` is the safe default for explicit user goals. `PROACTIVE` is opt-in and lets Steve look after himself between your orders and pursue his own long-term goals.
+
+### Needs and reflexes
+
+In `PROACTIVE` mode the server scores five needs from 0 to 100. A need below `needLow` becomes a goal, and the goal is
+done when the need reaches `needHigh`. Planning these goals never calls the LLM.
+
+| Need | Score | What Steve does |
+|---|---|---|
+| Health | health / maximum health | eats, or looks for food |
+| Food | carried nutrition / 40 | picks up food, cooks carried raw food if he has coal or charcoal, hunts |
+| Shelter | 0 at night under open sky, otherwise 100 | closes himself in with dirt or stone, and takes the walls back in the morning |
+| Kit | pickaxe 65, weapon 20, armor 15, scaled by wear | crafts a pickaxe and a sword; armor comes with the ladder |
+| Space | free slots / all slots | stores bulk items in his own chest, crafting one if needed |
+
+Once his needs are met, a `PROACTIVE` Steve lives on his own:
+
+- **Awake**: the chunks around him stay loaded without players, for up to `maxAnchoredSteves` Steves. An empty dedicated
+  server still pauses unless `pause-when-empty-seconds` is `0` or less in `server.properties`.
+- **Orders first**: an order that got stuck is tried again up to `maxBlockedRetries` times, or as soon as the missing item
+  is there.
+- **Home**: he walks home before dark. After death he comes back there with his memory and orders, and fetches what he
+  dropped. After `maxDeathsPerDay` deaths he waits until the next day.
+- **Ladder**: he works towards the next advancement that asks for items, from the crafting table to iron and diamond
+  tools. He cannot earn the advancements themselves, which belong to players.
+- **Skills**: a way of working that succeeded three times is reused without asking the LLM, by all Steves of the server.
+- What fails again and again waits longer each time, up to a game day.
+
+- `/steve mode <name> proactive` makes the current position home. On his own initiative Steve only takes natural
+  blocks and trees, and only hunts adult wild farm animals, within `autonomyRadius` of home and outside protected
+  regions. "Natural" is a cautious guess: unusual builds made only of dirt or stone can be mistaken for terrain, so
+  protect what matters.
+- Your orders replace a need at once. A need that Steve could not satisfy is tried again after `needRetryTicks`.
+- `autonomousActions` lists what he may start by himself. The LLM cannot change it.
+
+Reflexes also work in `GOAL_DRIVEN` mode. Steve runs from an attacker at `fleeHealth` or below, fights back above it or
+when he cannot get away, always runs from creepers, and eats at `eatHealth` or below when nothing is attacking him. The
+interrupted order continues afterwards. Mobs that are not after him are ignored. Set `reflexes = false` to turn this off.
 
 **Performance Tips:**
 - Use Groq for fastest inference (recommended for gameplay)
@@ -325,8 +376,10 @@ Useful commands:
 ## Current Limitations
 
 - The default `GOAL_DRIVEN` mode can continue user goals across action failures, missing materials, tool prerequisites, and bounded replans. It does not invent unrelated goals.
-- `PROACTIVE` is opt-in and maintenance is disabled by default. It must not be used as a griefing or unrestricted construction policy.
+- A `PROACTIVE` Steve only climbs advancements that ask for items he can make from wood, stone, iron and diamonds. He does not go to the Nether, build a base or trade.
+- He hunts for food but does not farm. Animals come with newly generated land and hardly any follow, so his larder can stay empty for days, and without food he cannot heal.
 - A goal is marked complete only when a deterministic evaluator can verify it. Combat requires an observed kill; missing targets, timeouts, and unconstrained goals are not treated as success just because an action returned.
+- He digs himself out of most places where he gets stuck, but unusual terrain can still stop him.
 - Protected regions and descriptor permissions remain authoritative. The executive never falls back to commands, shell execution, reflection, or arbitrary Java execution.
 - Resource search and mining are bounded. Steve can still become `BLOCKED` when the configured retry, replan, or LLM budget is exhausted.
 - Crafting and smelting are registered and integrated with prerequisite reporting, but full survival reliability depends on the actual world, recipes, containers, navigation, and available materials.
@@ -381,7 +434,7 @@ Use exact registered item IDs (including mod namespaces), simple English names,
 or the Portuguese aliases (`tábuas de carvalho`, `graveto`, `pedregulho`,
 `picareta de madeira`, …). Unknown items, compound requests, delivery and
 additional constraints remain on the existing LLM path. This is bounded support for known tasks, not
-unrestricted offline natural-language understanding or new proactive behavior.
+unrestricted offline natural-language understanding.
 
 Set `maxLlmCallsPerGoal = 0` for offline operation. Known local tasks still run;
 an unsupported goal blocks with a reason instead of contacting a provider.
@@ -400,6 +453,13 @@ put the offline configuration above in `run-gametest/config/steve-common.toml` a
 ```
 
 For NeoForge, put the same configuration in `neoforge/run-gametest/config/steve-common.toml` and run
-`./gradlew :neoforge:runGameTestServer`.
+`./gradlew :neoforge:runGameTestServer -PgameTestNamespaces=steve_local`.
+The needs and reflexes are covered by `steve_needs`, life without players by `steve_life`, and getting out of holes, water
+and other bad places by `steve_escape`. `steve_night` and `steve_dusk` change the world clock and must run on their own.
+`steve_skills` needs `maxLlmCallsPerGoal` above 0; it uses a scripted planner, not a real LLM.
+
+`scripts/survival_proof.sh [neoforge|forge] [seed ...]` lets one Steve live ten game days in a natural world without a
+command. It takes one to two minutes per seed. Forge does not start from a path with non-ASCII characters and does not
+register the Steve tests by itself, so run its tests in a copy made by `scripts/forge_test_copy.sh`.
 
 The default `steve` GameTest namespace retains the existing general server suite.

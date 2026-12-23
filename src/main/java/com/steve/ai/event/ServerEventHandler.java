@@ -1,7 +1,9 @@
 package com.steve.ai.event;
 
 import com.steve.ai.SteveMod;
+import com.steve.ai.autonomy.life.LifeKeeper;
 import com.steve.ai.entity.SteveEntity;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 
@@ -22,7 +24,8 @@ public final class ServerEventHandler {
         }
     }
 
-    public static void onServerTickPost() {
+    public static void onServerTickPost(MinecraftServer server) {
+        LifeKeeper.tick(server);
         for (SteveEntity steve : SteveMod.getSteveManager().getActiveSteves()) {
             steve.ensureServerTick();
         }

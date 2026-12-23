@@ -29,7 +29,7 @@ public final class ForgeServerEvents {
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent.Post event) {
-        ServerEventHandler.onServerTickPost();
+        ServerEventHandler.onServerTickPost(event.server());
     }
 
     @SubscribeEvent

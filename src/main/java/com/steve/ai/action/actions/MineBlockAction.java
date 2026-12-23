@@ -27,6 +27,8 @@ public class MineBlockAction extends BaseAction {
     private int targetQuantity;
     private int minedCount;
     private BlockPos currentTarget;
+    private Approach approach;
+    private final java.util.Set<BlockPos> unreachable = new java.util.HashSet<>();
     private int searchRadius = 8; // Small search radius - stay near player
     private int ticksRunning;
     private int ticksSinceLastTorch = 0;
@@ -164,10 +166,16 @@ public class MineBlockAction extends BaseAction {
                 return;
             }
 
-            if (!steve.blockPosition().closerThan(currentTarget, 2.0)) {
-                steve.getNavigation().moveTo(currentTarget.getX() + 0.5, currentTarget.getY(),
-                    currentTarget.getZ() + 0.5, 1.0);
-                return;
+            switch (approach.tick()) {
+                case WALKING -> { return; }
+                case UNREACHABLE -> {
+                    unreachable.add(currentTarget);
+                    steve.getMemory().getNeeds().addUnreachable(currentTarget);
+                    releaseCurrentTarget();
+                    currentTarget = null;
+                    return;
+                }
+                case ARRIVED -> { }
             }
             
             steve.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
@@ -362,6 +370,8 @@ public class MineBlockAction extends BaseAction {
             if (position.distSqr(miningStartPos) > searchRadius * searchRadius
                     || !steve.level().hasChunkAt(position)) continue;
             if (steve.level().getBlockState(position).getBlock() == targetBlock
+                    && !unreachable.contains(position)
+                    && steve.getAutonomyController().mayTake(position)
                     && !isProtected(position)
                     && !ResourceReservationBoard.getInstance().isHeldByOther(
                         dimension(), position, steve.getUUID(), currentTick())) {
@@ -377,6 +387,7 @@ public class MineBlockAction extends BaseAction {
                         dimension(), candidate, steve.getUUID(), currentTick(),
                         ResourceReservationBoard.DEFAULT_TTL_TICKS)) {
                     currentTarget = candidate;
+                    approach = new Approach(steve, candidate);
                     break;
                 }
             }

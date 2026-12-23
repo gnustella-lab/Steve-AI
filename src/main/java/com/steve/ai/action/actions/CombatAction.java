@@ -3,6 +3,7 @@ package com.steve.ai.action.actions;
 import com.steve.ai.action.ActionResult;
 import com.steve.ai.action.Task;
 import com.steve.ai.entity.SteveEntity;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
@@ -18,6 +19,7 @@ public class CombatAction extends BaseAction {
     private LivingEntity target;
     private int ticksRunning;
     private int ticksStuck;
+    private LivingEntity onlyTarget;
     private final Set<UUID> seenTargets = new HashSet<>();
     private final Set<UUID> engagedTargets = new HashSet<>();
     private final Set<UUID> countedKills = new HashSet<>();
@@ -30,6 +32,14 @@ public class CombatAction extends BaseAction {
 
     public CombatAction(SteveEntity steve, Task task) {
         super(steve, task);
+    }
+
+    /** A fight against one specific attacker, for reactions that already know who it is. */
+    public static CombatAction against(SteveEntity steve, LivingEntity attacker) {
+        CombatAction action = new CombatAction(steve, new Task("attack", java.util.Map.of(
+            "target", BuiltInRegistries.ENTITY_TYPE.getKey(attacker.getType()).getPath())));
+        action.onlyTarget = attacker;
+        return action;
     }
 
     @Override
@@ -47,8 +57,10 @@ public class CombatAction extends BaseAction {
         // Make sure we're not flying (in case we were building)
         steve.setFlying(false);
 
+        steve.syncEquipmentToInventory();
         steve.getSteveInventory().equipBestWeapon();
         steve.getSteveInventory().equipBestArmor();
+        steve.syncEquipmentFromInventory();
 
         findTarget();
 
@@ -133,6 +145,7 @@ public class CombatAction extends BaseAction {
 
                 if (steve.getSteveInventory().isEquippedToolBroken()) {
                     steve.getSteveInventory().equipBestWeapon();
+                    steve.syncEquipmentFromInventory();
                 }
             }
         }
@@ -190,7 +203,13 @@ public class CombatAction extends BaseAction {
             return false;
         }
 
+        if (onlyTarget != null) {
+            return entity == onlyTarget;
+        }
         if (targetType == null || targetType.isBlank()) {
+            return false;
+        }
+        if (!steve.getAutonomyController().mayAttack(entity)) {
             return false;
         }
         String targetLower = targetType.toLowerCase();
