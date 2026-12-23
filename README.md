@@ -14,7 +14,7 @@ https://github.com/user-attachments/assets/23f0ccdd-7a7a-4d49-9dd9-215ebf67265a
 
 Steve acts as an Agent, or a series of Agents if you choose to employ all of them. You describe what you want, and he understands the context and executes. Same concept here, except instead of code editing, you get embodied Steves that operate in your Minecraft world.
 
-The interface is simple: press K to open a panel, type what you need. The agents handle the interpretation, planning, and execution. Say "mine some iron" and the agent reasons about where iron spawns, navigates to the appropriate depth, locates ore veins, and extracts the resources. Ask for a house and it considers the available materials, generates an appropriate structure, and builds it block by block.
+The interface is simple: press `` ` `` (the grave/backtick key) to open a panel, type what you need. The agents handle the interpretation, planning, and execution. Say "mine some iron" and the agent reasons about where iron spawns, navigates to the appropriate depth, locates ore veins, and extracts the resources. Ask for a house and it considers the available materials, generates an appropriate structure, and builds it block by block.
 
 What makes this interesting is the multi-agent coordination. When multiple Steves work on the same task, they don't just independently execute, they actively coordinate to avoid conflicts and optimize workload distribution. Tell three agents to build a castle and they'll automatically partition the structure, divide sections among themselves, and parallelize the construction.
 
@@ -48,7 +48,7 @@ maxTokens = 1000
 temperature = 0.7
 ```
 
-Then spawn a Steve with `/steve spawn Bob` and press K to start giving commands.
+Then spawn a Steve with `/steve spawn Bob` and press `` ` `` (the key below Esc on US keyboards) to start giving commands. You can change the key in Controls, under Steve AI.
 
 ## Usage Examples
 
@@ -172,7 +172,7 @@ Steves are custom EntityType registered via the loader's deferred registry syste
 - ClientTick: GUI rendering and input handling
 
 **GUI Implementation**
-Custom overlay GUI activated with K key. Uses Minecraft's Screen class with custom rendering. Text input forwarded to TaskPlanner on submission.
+Custom overlay GUI activated with the grave/backtick key (`` ` ``) by default. Uses Minecraft's Screen class with custom rendering. Text input forwarded to TaskPlanner on submission.
 
 ## Building from Source
 
