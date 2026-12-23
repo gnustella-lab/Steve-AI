@@ -8,8 +8,6 @@ import net.minecraft.resources.Identifier;
 /** Steve key mappings; the loader registers the category and mapping it creates here. */
 public final class KeyBindings {
 
-    public static final String KEY_CATEGORY = "key.categories.steve";
-
     public static final Identifier CATEGORY_ID = Identifier.fromNamespaceAndPath(SteveMod.MODID, "panel");
 
     public static KeyMapping TOGGLE_GUI;

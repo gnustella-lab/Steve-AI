@@ -1,5 +1,5 @@
 {
-  "key.categories.steve": "Steve AI",
+  "key.category.steve.panel": "Steve AI",
   "key.steve.toggle_gui": "Abrir painel do Steve",
   "gui.steve.close_hint": "Esc: fechar (rascunho salvo)",
   "gui.steve.help": "Enter: Enviar | ↑↓: Histórico | Rolar: Mensagens",
