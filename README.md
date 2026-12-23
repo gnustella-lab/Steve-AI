@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/icon.svg" width="128" height="128" alt="Steve AI icon">
+</p>
+
 # Steve AI - Autonomous AI Agent for Minecraft
 
 We built Cursor for Minecraft. Instead of AI that helps you write code, you get AI agents that actually play the game with you.

@@ -7,6 +7,7 @@ issueTrackerURL="https://github.com/gnustella-lab/Steve-AI/issues"
 modId="steve"
 version="${mod_version}"
 displayName="Steve AI Mod"
+logoFile="steve_ai_icon.png"
 description='''
 AI-controlled Steve entities that can follow natural language commands,
 mine resources, build structures, and use configurable OpenAI, Groq, or Gemini models.
