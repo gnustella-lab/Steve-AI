@@ -1,3 +1,21 @@
+Steve AI 1.10.1 - Icon and Controls fix
+
+A small update to 1.10.0 with a mod icon and a fix in the Controls screen. Steve's behavior and the configuration are unchanged. It needs the same versions: Minecraft Java Edition 26.3 with Forge 66.1.9 or NeoForge 26.3.0.119, and Java 25.
+
+Added
+
+- Steve AI now has an icon in the mod list, on both loaders.
+
+Fixed
+
+- The key binding category in Controls now has its name, "Steve AI", in English and Portuguese.
+- The README now gives the right default key for the Steve panel: `` ` `` (grave/backtick), not K. The key itself has not changed.
+
+Verification
+
+- `./gradlew clean test build` builds and verifies both Jar-in-Jar artifacts with all bundled runtime libraries.
+- The GameTest suites that CI runs pass on both loaders.
+
 Steve AI 1.10.0 - Needs system
 
 Steve can now look after himself. This release adds a needs system for Minecraft Java Edition 26.3 on Forge 66.1.9 and NeoForge 26.3.0.119. Both require Java 25.

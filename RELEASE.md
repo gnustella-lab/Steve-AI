@@ -5,13 +5,13 @@ This fork does not commit compiled JARs or other binary assets. Release artifact
 ## Publish from a tag
 
 ```bash
-git tag v1.10.0
-git push origin v1.10.0
+git tag v1.10.1
+git push origin v1.10.1
 ```
 
 ## Publish manually
 
-Run the **Release compiled mod jar** workflow from GitHub Actions and provide a tag such as `v1.10.0`.
+Run the **Release compiled mod jar** workflow from GitHub Actions and provide a tag such as `v1.10.1`.
 
 The workflow builds the project with Java 25 / Gradle 9.7.1 against Minecraft 26.3 for both loaders:
 
