@@ -107,22 +107,30 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Steve AI ${{ steps.release_metadata.outputs.tag_name }}
           body: |
-            Steve AI 1.9.1 - NeoForge support
+            Steve AI 1.10.0 - Needs system
 
-            This release adds a NeoForge build of the mod for Minecraft Java Edition 26.3 (NeoForge 26.3.0.119). The Forge build (Forge 66.1.9) is unchanged in behavior and keeps its file name. Both require Java 25.
+            Steve can now look after himself. This release adds a needs system for Minecraft Java Edition 26.3 on Forge 66.1.9 and NeoForge 26.3.0.119. Both require Java 25.
 
             Added
-            - NeoForge build: `${{ steps.release_metadata.outputs.neo_jar_name }}`.
-            - The NeoForge build reads the same `config/steve-common.toml` file as Forge.
+            - `PROACTIVE` mode: Steve keeps himself fed, sheltered, equipped, healthy and unburdened between your orders. The server scores these five needs and plans them without the LLM.
+            - Between needs he works his way up from wood to iron and diamond tools.
+            - He has a home with a chest, returns there before dark and after death, and keeps the land around him loaded (up to four such Steves).
+            - He prospects for ore and digs himself out of caves, water, treetops and most dead ends.
+            - Ways of working that succeeded three times are reused by all Steves without asking the LLM.
+            - Commands: `/steve mode <name> <off|goal_driven|proactive>` and `/steve report <name>`.
 
             Changed
-            - The mod code is now shared between loaders; only the Forge and NeoForge entry points differ.
-            - CI builds both loaders on every push and boots both GameTest servers.
+            - `GOAL_DRIVEN` stays the default; `PROACTIVE` is opt-in.
+            - Reflexes are on by default in `GOAL_DRIVEN` mode too: Steve flees, fights back and eats by himself. Set `reflexes = false` to turn this off.
+            - Stone broken without a pickaxe drops nothing, as for a player. This applies in every mode.
+
+            Known limits
+            - The survival runs had no monsters and did not use a real LLM. Fleeing and fighting are covered by short GameTests.
+            - He does not farm, so his larder can stay empty for days. Unusual terrain can still stop him.
 
             Verification
-            - GitHub Actions built and tested both loaders with `./gradlew clean test build`.
-            - The Forge and NeoForge dedicated GameTest servers completed their test batch and initialized the mod runtime.
-            - Jar-in-Jar verification confirmed both installable artifacts and all required bundled libraries.
+            - GitHub Actions built and unit-tested both loaders and booted both dedicated GameTest servers.
+            - In 13 simulated runs of ten game days (10 NeoForge, 3 Forge), one Steve without players, commands or starting items made an iron pickaxe every time.
 
             Installation
             - Forge: install `${{ steps.release_metadata.outputs.jar_name }}` in your `mods` folder.
