@@ -48,7 +48,7 @@ maxTokens = 1000
 temperature = 0.7
 ```
 
-Then spawn a Steve with `/steve spawn Bob` and press `` ` `` (the key below Esc on US keyboards) to start giving commands. You can change the key in Controls, under Steve AI.
+Then spawn a Steve with `/steve spawn Bob` and press `` ` `` (the key below Esc on US keyboards) to start giving commands. You can change the key in Controls: look for "Open Steve Panel".
 
 ## Usage Examples
 
