@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges" role="img" aria-labelledby="title">
+  <title id="title">Steve AI</title>
+  <!-- 16x16: 1 unidade = 1 pixel da arte -->
+  <g id="background">
+    <path fill="#21164f" d="M0 0h16v16H0z"/>
+    <path fill="#35247c" d="M3 0h10v1h1v1h1v2h1v8H0V4h1V2h1V1h1z"/>
+    <path fill="#4c36ab" d="M4 1h8v1h1v1h1v2h1v7H1V5h1V3h1V2h1z"/>
+    <path fill="#6a50dc" d="M5 2h6v1h1v1h1v7H3V4h1V3h1z"/>
+  </g>
+  <g id="shirt">
+    <path fill="#05a5a2" d="M0 11h1v1H0zM15 11h1v1H15zM0 12h1v1H0zM2 12h1v1H2zM6 12h1v1H6zM12 12h1v1H12zM14 12h1v1H14zM6 13h2v1H6zM7 14h1v1H7z"/>
+    <path fill="#06b8b4" d="M1 11h2v1H1zM12 11h3v1H12zM1 12h1v1H1zM13 12h1v1H13zM0 13h3v1H0zM4 13h2v1H4zM12 13h3v1H12zM2 14h1v1H2zM4 14h3v1H4zM12 14h2v1H12zM6 15h1v1H6z"/>
+    <path fill="#037a78" d="M3 11h1v1H3zM3 12h1v1H3z"/>
+    <path fill="#049a97" d="M4 11h2v1H4zM8 13h1v1H8zM4 15h2v1H4z"/>
+    <path fill="#038784" d="M10 11h1v1H10zM9 12h1v1H9z"/>
+    <path fill="#05adaa" d="M4 12h2v1H4z"/>
+    <path fill="#02827f" d="M15 12h1v1H15zM3 13h1v1H3zM15 13h1v1H15zM3 14h1v1H3z"/>
+  </g>
+  <g id="skin">
+    <path fill="#b9825f" d="M5 5h1v1H5zM7 6h1v1H7zM7 7h1v1H7z"/>
+    <path fill="#c68e73" d="M6 5h2v1H6zM5 8h2v1H5z"/>
+    <path fill="#a9745a" d="M4 6h1v1H4zM4 7h1v1H4z"/>
+    <path fill="#bb8568" d="M5 6h1v1H5z"/>
+    <path fill="#ae7c62" d="M6 6h1v1H6z"/>
+    <path fill="#925d40" d="M4 8h1v1H4zM4 9h2v1H4z"/>
+    <path fill="#63392a" d="M7 8h2v1H7z"/>
+    <path fill="#71422f" d="M6 9h3v1H6z"/>
+    <path fill="#7d4e36" d="M4 10h2v1H4z"/>
+    <path fill="#97613f" d="M6 10h3v1H6z"/>
+    <path fill="#7e5037" d="M9 10h1v1H9zM3 15h1v1H3z"/>
+    <path fill="#5c3625" d="M6 11h4v1H6z"/>
+    <path fill="#8a573a" d="M7 12h2v1H7z"/>
+    <path fill="#a26c4d" d="M12 15h1v1H12z"/>
+  </g>
+  <g id="hair">
+    <path fill="#2a1c0f" d="M4 3h1v1H4zM6 3h2v1H6zM4 4h3v1H4zM4 5h1v1H4z"/>
+    <path fill="#3a2514" d="M5 3h1v1H5zM7 4h1v1H7z"/>
+  </g>
+  <g id="metal">
+    <path fill="#262b33" d="M8 2h1v1H8zM8 4h1v1H8zM8 5h1v1H8zM8 6h1v1H8zM8 7h1v1H8zM9 9h1v1H9zM10 10h1v1H10zM11 11h1v1H11zM11 12h1v1H11zM9 13h1v1H9zM8 14h1v1H8zM2 15h1v1H2zM7 15h1v1H7zM13 15h1v1H13z"/>
+    <path fill="#8592a0" d="M8 3h1v1H8zM9 4h1v1H9zM9 5h2v1H9zM11 6h1v1H11zM11 7h1v1H11zM11 8h1v1H11zM11 9h1v1H11zM9 14h1v1H9zM0 15h1v1H0zM15 15h1v1H15z"/>
+    <path fill="#a1aebb" d="M9 3h2v1H9zM10 4h1v1H10zM11 5h1v1H11z"/>
+    <path fill="#bac5cf" d="M11 3h1v1H11zM11 4h1v1H11zM10 13h2v1H10zM8 15h4v1H8z"/>
+    <path fill="#363d47" d="M9 6h2v1H9zM9 8h2v1H9zM10 12h1v1H10zM0 14h2v1H0zM14 14h2v1H14z"/>
+    <path fill="#667281" d="M10 9h1v1H10zM11 10h1v1H11zM1 15h1v1H1zM14 15h1v1H14z"/>
+    <path fill="#828e9a" d="M10 14h1v1H10z"/>
+    <path fill="#66717d" d="M11 14h1v1H11z"/>
+  </g>
+  <g id="eyes">
+    <path fill="#ffffff" d="M5 7h1v1H5z"/>
+    <path fill="#1b1030" d="M6 7h1v1H6z"/>
+    <path fill="#ff5a4a" d="M9 7h1v1H9z"/>
+    <path fill="#e0161b" d="M10 7h1v1H10z"/>
+  </g>
+  <g id="antenna-light">
+    <path fill="#ff3b30" d="M8 1h1v1H8z"/>
+  </g>
+  <g id="glow">
+    <path fill="#ff2a20" fill-opacity=".15" d="M9 6h2v1H9zM8 7h1v1H8zM11 7h1v1h-1zM9 8h2v1H9z"/>
+    <path fill="#ff5a4a" fill-opacity=".35" d="M8 0h1v1H8zM7 1h1v1H7zM9 1h1v1H9z"/>
+  </g>
+</svg>
