@@ -318,7 +318,21 @@ apiKey = ""
 model = "llama-3.1-8b-instant"
 ```
 
-API keys can also be supplied through `STEVE_OPENAI_API_KEY`, `STEVE_GROQ_API_KEY`, or `STEVE_GEMINI_API_KEY`. They are never shown in autonomy status output.
+To use an OpenAI-compatible gateway, edit the existing `[ai]` and `[custom]` sections:
+
+```toml
+[ai]
+provider = "custom"
+
+[custom]
+baseUrl = "https://api.example.com/v1"
+apiKey = ""
+model = "your-gateway-model-id"
+```
+
+Include the gateway's API prefix in `baseUrl`. Steve adds `/chat/completions` unless the URL already ends with it. Enter the gateway key in `apiKey`, or supply it through `STEVE_CUSTOM_API_KEY` in the game or server process. Restart Minecraft or the dedicated server after changing these settings.
+
+Official provider keys can also be supplied through `STEVE_OPENAI_API_KEY`, `STEVE_GROQ_API_KEY`, or `STEVE_GEMINI_API_KEY`. Status output shows whether a key is configured.
 
 Useful commands:
 

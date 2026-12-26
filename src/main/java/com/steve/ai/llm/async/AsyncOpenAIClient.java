@@ -3,6 +3,8 @@ package com.steve.ai.llm.async;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import com.steve.ai.llm.OpenAIEndpoint;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,10 +53,9 @@ import java.util.concurrent.CompletableFuture;
 public class AsyncOpenAIClient implements AsyncLLMClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AsyncOpenAIClient.class);
-    private static final String OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
-    private static final String PROVIDER_ID = "openai";
-
     private final HttpClient httpClient;
+    private final String providerId;
+    private final URI endpoint;
     private final String apiKey;
     private final String model;
     private final int maxTokens;
@@ -70,26 +71,41 @@ public class AsyncOpenAIClient implements AsyncLLMClient {
      * <p>If the API key is missing, requests fail fast with an authentication error.</p>
      */
     public AsyncOpenAIClient(String apiKey, String model, int maxTokens, double temperature) {
+        this("openai", OpenAIEndpoint.DEFAULT, apiKey, model, maxTokens, temperature);
+    }
+
+    public AsyncOpenAIClient(String providerId, URI endpoint, String apiKey, String model, int maxTokens, double temperature) {
+        this.providerId = providerId;
+        this.endpoint = endpoint;
         this.apiKey = apiKey != null ? apiKey.trim() : "";
         this.model = model;
         this.maxTokens = maxTokens;
         this.temperature = temperature;
 
-        this.httpClient = HttpClient.newBuilder()
+        this.httpClient = endpoint == null ? null : HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
 
-        LOGGER.info("AsyncOpenAIClient initialized (model: {}, maxTokens: {}, temperature: {})",
-            model, maxTokens, temperature);
+        LOGGER.info("[{}] Chat completions client initialized (model: {}, maxTokens: {}, temperature: {})",
+            providerId, model, maxTokens, temperature);
     }
 
     @Override
     public CompletableFuture<LLMResponse> sendAsync(String prompt, Map<String, Object> params) {
+        if (endpoint == null) {
+            return CompletableFuture.failedFuture(new LLMException(
+                "Custom API Base URL is missing or invalid",
+                LLMException.ErrorType.CLIENT_ERROR,
+                providerId,
+                false
+            ));
+        }
+
         if (!isConfigured()) {
             return CompletableFuture.failedFuture(new LLMException(
-                "OpenAI API key is not configured",
+                "API key is not configured for " + providerId,
                 LLMException.ErrorType.AUTH_ERROR,
-                PROVIDER_ID,
+                providerId,
                 false
             ));
         }
@@ -100,14 +116,14 @@ public class AsyncOpenAIClient implements AsyncLLMClient {
         String requestBody = buildRequestBody(prompt, params);
 
         HttpRequest request = HttpRequest.newBuilder()
-            .uri(URI.create(OPENAI_API_URL))
+            .uri(endpoint)
             .header("Content-Type", "application/json")
             .header("Authorization", "Bearer " + apiKey)
             .POST(HttpRequest.BodyPublishers.ofString(requestBody))
             .timeout(Duration.ofSeconds(30))
             .build();
 
-        LOGGER.debug("[openai] Sending async request (prompt length: {} chars)", prompt.length());
+        LOGGER.debug("[{}] Sending async request (prompt length: {} chars)", providerId, prompt.length());
 
         return httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
             .thenApply(response -> {
@@ -117,13 +133,13 @@ public class AsyncOpenAIClient implements AsyncLLMClient {
                     LLMException.ErrorType errorType = determineErrorType(response.statusCode());
                     boolean retryable = response.statusCode() == 429 || response.statusCode() >= 500;
 
-                    LOGGER.error("[openai] API error: status={}, body={}", response.statusCode(),
+                    LOGGER.error("[{}] API error: status={}, body={}", providerId, response.statusCode(),
                         truncate(response.body(), 200));
 
                     throw new LLMException(
                         "OpenAI API error: HTTP " + response.statusCode(),
                         errorType,
-                        PROVIDER_ID,
+                        providerId,
                         retryable
                     );
                 }
@@ -191,7 +207,7 @@ public class AsyncOpenAIClient implements AsyncLLMClient {
                 throw new LLMException(
                     "OpenAI response missing 'choices' array",
                     LLMException.ErrorType.INVALID_RESPONSE,
-                    PROVIDER_ID,
+                    providerId,
                     false
                 );
             }
@@ -202,17 +218,17 @@ public class AsyncOpenAIClient implements AsyncLLMClient {
 
             // Extract token usage
             int tokensUsed = 0;
-            if (json.has("usage")) {
-                JsonObject usage = json.getAsJsonObject("usage");
-                tokensUsed = usage.get("total_tokens").getAsInt();
+            if (json.get("usage") instanceof JsonObject usage
+                && usage.get("total_tokens") instanceof JsonPrimitive totalTokens && totalTokens.isNumber()) {
+                tokensUsed = totalTokens.getAsInt();
             }
 
-            LOGGER.debug("[openai] Response received (latency: {}ms, tokens: {})", latencyMs, tokensUsed);
+            LOGGER.debug("[{}] Response received (latency: {}ms, tokens: {})", providerId, latencyMs, tokensUsed);
 
             return LLMResponse.builder()
                 .content(content)
                 .model(model)
-                .providerId(PROVIDER_ID)
+                .providerId(providerId)
                 .latencyMs(latencyMs)
                 .tokensUsed(tokensUsed)
                 .fromCache(false)
@@ -221,11 +237,11 @@ public class AsyncOpenAIClient implements AsyncLLMClient {
         } catch (LLMException e) {
             throw e;
         } catch (Exception e) {
-            LOGGER.error("[openai] Failed to parse response: {}", truncate(responseBody, 200), e);
+            LOGGER.error("[{}] Failed to parse response: {}", providerId, truncate(responseBody, 200), e);
             throw new LLMException(
                 "Failed to parse OpenAI response: " + e.getMessage(),
                 LLMException.ErrorType.INVALID_RESPONSE,
-                PROVIDER_ID,
+                providerId,
                 false,
                 e
             );
@@ -268,7 +284,7 @@ public class AsyncOpenAIClient implements AsyncLLMClient {
 
     @Override
     public String getProviderId() {
-        return PROVIDER_ID;
+        return providerId;
     }
 
     @Override
@@ -280,6 +296,6 @@ public class AsyncOpenAIClient implements AsyncLLMClient {
      * Returns whether this client has the credentials required to make API calls.
      */
     public boolean isConfigured() {
-        return apiKey != null && !apiKey.isBlank();
+        return endpoint != null && !apiKey.isBlank();
     }
 }

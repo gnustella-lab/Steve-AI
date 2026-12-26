@@ -11,23 +11,36 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.function.Supplier;
 
 public class OpenAIClient {
-    private static final String OPENAI_API_URL = "https://api.openai.com/v1/chat/completions";
     private static final int MAX_RETRIES = 3;
     private static final int INITIAL_RETRY_DELAY_MS = 1000; // 1 second
 
     private final HttpClient client;
+    private final URI endpoint;
     private final String apiKey;
+    private final Supplier<String> model;
 
     public OpenAIClient() {
-        this.apiKey = SteveConfig.getOpenAIApiKey();
-        this.client = HttpClient.newBuilder()
+        this(OpenAIEndpoint.DEFAULT, SteveConfig.getOpenAIApiKey(), SteveConfig.OPENAI_MODEL::get);
+    }
+
+    public OpenAIClient(URI endpoint, String apiKey, Supplier<String> model) {
+        this.endpoint = endpoint;
+        this.apiKey = apiKey;
+        this.model = model;
+        this.client = endpoint == null ? null : HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(30))
             .build();
     }
 
     public String sendRequest(String systemPrompt, String userPrompt) {
+        if (endpoint == null) {
+            SteveMod.LOGGER.error("Custom API Base URL is missing or invalid");
+            return null;
+        }
+
         if (apiKey == null || apiKey.isEmpty()) {
             SteveMod.LOGGER.error("OpenAI API key not configured!");
             return null;
@@ -36,7 +49,7 @@ public class OpenAIClient {
         JsonObject requestBody = buildRequestBody(systemPrompt, userPrompt);
 
         HttpRequest request = HttpRequest.newBuilder()
-            .uri(URI.create(OPENAI_API_URL))
+            .uri(endpoint)
             .header("Authorization", "Bearer " + apiKey)
             .header("Content-Type", "application/json")
             .timeout(Duration.ofSeconds(60))
@@ -100,7 +113,7 @@ public class OpenAIClient {
 
     private JsonObject buildRequestBody(String systemPrompt, String userPrompt) {
         JsonObject body = new JsonObject();
-        body.addProperty("model", SteveConfig.OPENAI_MODEL.get());
+        body.addProperty("model", model.get());
         body.addProperty("temperature", SteveConfig.TEMPERATURE.get());
         body.addProperty("max_tokens", SteveConfig.MAX_TOKENS.get());
 
