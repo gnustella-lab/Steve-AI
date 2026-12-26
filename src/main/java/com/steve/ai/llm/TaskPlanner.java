@@ -10,6 +10,7 @@ import com.steve.ai.llm.resilience.LLMFallbackHandler;
 import com.steve.ai.llm.resilience.ResilientLLMClient;
 import com.steve.ai.memory.WorldKnowledge;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,19 +19,25 @@ import java.util.concurrent.CompletableFuture;
 public class TaskPlanner implements AutonomyPlanner {
     // Legacy synchronous clients (for backward compatibility)
     private final OpenAIClient openAIClient;
+    private final OpenAIClient customClient;
     private final GeminiClient geminiClient;
     private final GroqClient groqClient;
 
     // Resilient clients used by the non-blocking planning path.
     private final AsyncLLMClient asyncOpenAIClient;
+    private final AsyncLLMClient asyncCustomClient;
     private final AsyncLLMClient asyncGroqClient;
     private final AsyncLLMClient asyncGeminiClient;
     private final LLMCache llmCache;
     private final LLMFallbackHandler fallbackHandler;
 
     public TaskPlanner() {
+        URI customEndpoint = OpenAIEndpoint.fromBaseUrl(SteveConfig.CUSTOM_BASE_URL.get());
+        String customApiKey = SteveConfig.getCustomApiKey();
+
         // Legacy clients
         this.openAIClient = new OpenAIClient();
+        this.customClient = new OpenAIClient(customEndpoint, customApiKey, SteveConfig.CUSTOM_MODEL::get);
         this.geminiClient = new GeminiClient();
         this.groqClient = new GroqClient();
 
@@ -52,23 +59,26 @@ public class TaskPlanner implements AutonomyPlanner {
         AsyncLLMClient baseOpenAI = new AsyncOpenAIClient(openaiApiKey, openaiModel, maxTokens, temperature);
         AsyncLLMClient baseGroq = new AsyncGroqClient(groqApiKey, groqModel, maxTokens, temperature);
         AsyncLLMClient baseGemini = new AsyncGeminiClient(geminiApiKey, geminiModel, maxTokens, temperature);
+        AsyncLLMClient baseCustom = new AsyncOpenAIClient(
+            "custom", customEndpoint, customApiKey, SteveConfig.CUSTOM_MODEL.get(), maxTokens, temperature);
 
-        // Wrap with resilience patterns
-        this.asyncOpenAIClient = new ResilientLLMClient(baseOpenAI, llmCache, fallbackHandler,
-            (response, requestParameters) -> ResponseParser.parseAIResponse(
-                response.getContent(), requestedHorizon(requestParameters)) != null);
-        this.asyncGroqClient = new ResilientLLMClient(baseGroq, llmCache, fallbackHandler,
-            (response, requestParameters) -> ResponseParser.parseAIResponse(
-                response.getContent(), requestedHorizon(requestParameters)) != null);
-        this.asyncGeminiClient = new ResilientLLMClient(baseGemini, llmCache, fallbackHandler,
-            (response, requestParameters) -> ResponseParser.parseAIResponse(
-                response.getContent(), requestedHorizon(requestParameters)) != null);
+        this.asyncOpenAIClient = withResilience(baseOpenAI);
+        this.asyncGroqClient = withResilience(baseGroq);
+        this.asyncGeminiClient = withResilience(baseGemini);
+        this.asyncCustomClient = withResilience(baseCustom);
 
         SteveMod.LOGGER.info("TaskPlanner initialized with async resilient clients " +
-            "(providers: openai={}, groq={}, gemini={})",
+            "(providers: openai={}, groq={}, gemini={}, custom={})",
             baseOpenAI.isHealthy() ? "configured" : "unconfigured",
             baseGroq.isHealthy() ? "configured" : "unconfigured",
-            baseGemini.isHealthy() ? "configured" : "unconfigured");
+            baseGemini.isHealthy() ? "configured" : "unconfigured",
+            baseCustom.isHealthy() ? "configured" : "unconfigured");
+    }
+
+    private AsyncLLMClient withResilience(AsyncLLMClient client) {
+        return new ResilientLLMClient(client, llmCache, fallbackHandler,
+            (response, requestParameters) -> ResponseParser.parseAIResponse(
+                response.getContent(), requestedHorizon(requestParameters)) != null);
     }
 
     @Override
@@ -80,12 +90,7 @@ public class TaskPlanner implements AutonomyPlanner {
             String systemPrompt = PromptBuilder.buildSystemPrompt(context.getMaxPlanHorizon());
             String userPrompt = PromptBuilder.buildPlanningPrompt(context);
             String provider = SteveConfig.AI_PROVIDER.get().toLowerCase(Locale.ROOT);
-            String modelForProvider = switch (provider) {
-                case "openai" -> SteveConfig.OPENAI_MODEL.get();
-                case "gemini" -> SteveConfig.GEMINI_MODEL.get();
-                case "groq" -> SteveConfig.GROQ_MODEL.get();
-                default -> SteveConfig.GROQ_MODEL.get();
-            };
+            String modelForProvider = getModel(provider);
             Map<String, Object> params = Map.of(
                 "systemPrompt", systemPrompt,
                 "fallbackPrompt", context.getPrimaryGoal().getDescription(),
@@ -150,13 +155,14 @@ public class TaskPlanner implements AutonomyPlanner {
             case "groq" -> groqClient.sendRequest(systemPrompt, userPrompt);
             case "gemini" -> geminiClient.sendRequest(systemPrompt, userPrompt);
             case "openai" -> openAIClient.sendRequest(systemPrompt, userPrompt);
+            case "custom" -> customClient.sendRequest(systemPrompt, userPrompt);
             default -> {
                 SteveMod.LOGGER.warn("Unknown AI provider '{}', using Groq", provider);
                 yield groqClient.sendRequest(systemPrompt, userPrompt);
             }
         };
 
-        if (response == null && !provider.equals("groq")) {
+        if (response == null && !provider.equals("groq") && !provider.equals("custom")) {
             SteveMod.LOGGER.warn("{} failed, trying Groq as fallback", provider);
             response = groqClient.sendRequest(systemPrompt, userPrompt);
         }
@@ -190,12 +196,7 @@ public class TaskPlanner implements AutonomyPlanner {
                 steve.getSteveName(), provider, command);
 
             // Build params map with provider-specific model
-            String modelForProvider = switch (provider) {
-                case "openai" -> SteveConfig.OPENAI_MODEL.get();
-                case "groq" -> SteveConfig.GROQ_MODEL.get();
-                case "gemini" -> SteveConfig.GEMINI_MODEL.get();
-                default -> SteveConfig.GROQ_MODEL.get();
-            };
+            String modelForProvider = getModel(provider);
 
             Map<String, Object> params = Map.of(
                 "systemPrompt", systemPrompt,
@@ -243,15 +244,25 @@ public class TaskPlanner implements AutonomyPlanner {
         }
     }
 
+    private static String getModel(String provider) {
+        return switch (provider) {
+            case "openai" -> SteveConfig.OPENAI_MODEL.get();
+            case "custom" -> SteveConfig.CUSTOM_MODEL.get();
+            case "gemini" -> SteveConfig.GEMINI_MODEL.get();
+            default -> SteveConfig.GROQ_MODEL.get();
+        };
+    }
+
     /**
      * Returns the appropriate async client based on provider config.
      *
-     * @param provider Provider name ("openai", "groq", "gemini")
+     * @param provider Provider name ("openai", "custom", "groq", "gemini")
      * @return Resilient async client
      */
     private AsyncLLMClient getAsyncClient(String provider) {
         return switch (provider) {
             case "openai" -> asyncOpenAIClient;
+            case "custom" -> asyncCustomClient;
             case "gemini" -> asyncGeminiClient;
             case "groq" -> asyncGroqClient;
             default -> {

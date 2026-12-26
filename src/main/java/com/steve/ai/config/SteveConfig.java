@@ -8,12 +8,13 @@ import java.util.function.Supplier;
  * Centralized configuration for Steve AI.
  *
  * <p>Provides separate API key, model, and parameter fields for each supported
- * LLM provider (OpenAI, Groq, Gemini). Falls back to environment variables
- * when config values are empty.</p>
+ * LLM provider, including custom OpenAI-compatible gateways. API keys fall back
+ * to environment variables when config values are empty.</p>
  *
  * <p><b>Environment Variable Overrides:</b></p>
  * <ul>
  *   <li>{@code STEVE_OPENAI_API_KEY} → openai.apiKey</li>
+ *   <li>{@code STEVE_CUSTOM_API_KEY} → custom.apiKey</li>
  *   <li>{@code STEVE_GROQ_API_KEY}   → groq.apiKey</li>
  *   <li>{@code STEVE_GEMINI_API_KEY} → gemini.apiKey</li>
  * </ul>
@@ -31,6 +32,11 @@ public class SteveConfig {
     // ── OpenAI ──────────────────────────────────────────────────────
     public static Supplier<String> OPENAI_API_KEY;
     public static Supplier<String> OPENAI_MODEL;
+
+    // ── Custom gateway ──────────────────────────────────────────────
+    public static Supplier<String> CUSTOM_BASE_URL;
+    public static Supplier<String> CUSTOM_API_KEY;
+    public static Supplier<String> CUSTOM_MODEL;
 
     // ── Groq ────────────────────────────────────────────────────────
     public static Supplier<String> GROQ_API_KEY;
@@ -109,7 +115,7 @@ public class SteveConfig {
         builder.comment("AI Provider Selection").push("ai");
 
         AI_PROVIDER = builder
-            .comment("AI provider to use: 'groq' (FASTEST), 'openai', or 'gemini'")
+            .comment("AI provider to use: 'groq' (FASTEST), 'openai', 'gemini', or 'custom'")
             .define("provider", "groq");
 
         MAX_TOKENS = builder
@@ -131,6 +137,23 @@ public class SteveConfig {
 
         OPENAI_MODEL = builder
             .comment("OpenAI model to use (gpt-4o, gpt-4-turbo, gpt-3.5-turbo)")
+            .define("model", "gpt-4o");
+
+        builder.pop();
+
+        // ── Custom gateway section ──────────────────────────────────
+        builder.comment("OpenAI-compatible API Configuration").push("custom");
+
+        CUSTOM_BASE_URL = builder
+            .comment("Gateway Base URL, including its API prefix, e.g. https://api.example.com/v1. A full chat completions URL also works.")
+            .define("baseUrl", "");
+
+        CUSTOM_API_KEY = builder
+            .comment("Your gateway API key. Can also be set via STEVE_CUSTOM_API_KEY.")
+            .define("apiKey", "");
+
+        CUSTOM_MODEL = builder
+            .comment("Model ID used by your gateway.")
             .define("model", "gpt-4o");
 
         builder.pop();
@@ -363,6 +386,10 @@ public class SteveConfig {
      */
     public static String getOpenAIApiKey() {
         return resolveApiKey(OPENAI_API_KEY.get(), "STEVE_OPENAI_API_KEY");
+    }
+
+    public static String getCustomApiKey() {
+        return resolveApiKey(CUSTOM_API_KEY.get(), "STEVE_CUSTOM_API_KEY");
     }
 
     /**
